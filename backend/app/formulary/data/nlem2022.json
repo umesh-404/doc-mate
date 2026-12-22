@@ -1,0 +1,6611 @@
+{
+ "_provenance": {
+  "list": "National List of Essential Medicines 2022 (NLEM 2022), Ministry of Health and Family Welfare, Government of India, released 13 September 2022",
+  "official_pdf": "https://qps.nhsrcindia.org/sites/default/files/2022-09/nlem2022.pdf (also CDSCO and NPPA)",
+  "official_pdf_sha256": "17dfa27760a73cee226392109a4e96f2594921431cfd6b7a8acfe8eab5e01533",
+  "primary_extraction": "https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2018/UploadConsumer/nlem2022.pdf",
+  "secondary_extraction": "https://nppa.gov.in/storage/uploads/pdf/nlem-2022pdf-0cd1d2b28855bf30128875ab19fc5304.pdf",
+  "method": "scripts/build_formulary.py: names, components, sections and levels of care from the primary extraction; cross_checked=true when the secondary extraction has the same medicine",
+  "licence": "Government of India publication; no licence text was found on it. Only factual data (medicine names, sections, levels of care) is stored.",
+  "built": "2026-12-22",
+  "count": 385,
+  "cross_checked": 348
+ },
+ "medicines": [
+  {
+   "name": "5-aminosalicylic acid",
+   "key": "5-aminosalicylic acid",
+   "components": [
+    "5-aminosalicylic acid"
+   ],
+   "synonyms": [
+    "mesalazine/ mesalaine"
+   ],
+   "sections": [],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "5-Fluorouracil",
+   "key": "5-fluorouracil",
+   "components": [
+    "5-fluorouracil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "6-Mercaptopurine",
+   "key": "6-mercaptopurine",
+   "components": [
+    "6-mercaptopurine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Abacavir",
+   "key": "abacavir",
+   "components": [
+    "abacavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Abacavir + Lamivudine",
+   "key": "abacavir + lamivudine",
+   "components": [
+    "abacavir",
+    "lamivudine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Acetazolamide",
+   "key": "acetazolamide",
+   "components": [
+    "acetazolamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.4",
+    "21.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Acetylsalicylic acid",
+   "key": "acetylsalicylic acid",
+   "components": [
+    "acetylsalicylic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.1",
+    "2.1",
+    "2.1.1",
+    "5.2",
+    "5.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Actinomycin D",
+   "key": "actinomycin d",
+   "components": [
+    "actinomycin d"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.3"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Activated Charcoal",
+   "key": "activated charcoal",
+   "components": [
+    "activated charcoal"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.1",
+    "4.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Acyclovir",
+   "key": "acyclovir",
+   "components": [
+    "acyclovir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.1",
+    "21.1.1",
+    "6.6.1",
+    "6.6.1.1",
+    "6.7",
+    "6.7.5.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Adenosine",
+   "key": "adenosine",
+   "components": [
+    "adenosine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.2",
+    "10.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Adrenaline",
+   "key": "adrenaline",
+   "components": [
+    "adrenaline"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Albendazole",
+   "key": "albendazole",
+   "components": [
+    "albendazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.1",
+    "6.1.1",
+    "6.1.1.1",
+    "6.1.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "All-trans retinoic acid",
+   "key": "all-trans retinoic acid",
+   "components": [
+    "all-trans retinoic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.4"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Allopurinol",
+   "key": "allopurinol",
+   "components": [
+    "allopurinol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.3",
+    "2.3.1",
+    "7.4",
+    "7.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Alprostadil",
+   "key": "alprostadil",
+   "components": [
+    "alprostadil"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Amikacin",
+   "key": "amikacin",
+   "components": [
+    "amikacin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amiodarone",
+   "key": "amiodarone",
+   "components": [
+    "amiodarone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.2",
+    "10.2.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amitriptyline",
+   "key": "amitriptyline",
+   "components": [
+    "amitriptyline"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.1",
+    "23.2.1.1",
+    "5.2.1",
+    "5.2.1.1",
+    "7.4",
+    "7.4.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amlodipine",
+   "key": "amlodipine",
+   "components": [
+    "amlodipine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amoxicillin",
+   "key": "amoxicillin",
+   "components": [
+    "amoxicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amoxicillin + Clavulanic acid",
+   "key": "amoxicillin + clavulanic acid",
+   "components": [
+    "amoxicillin",
+    "clavulanic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Amphotericin B",
+   "key": "amphotericin b",
+   "components": [
+    "amphotericin b"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.1",
+    "6.9.2",
+    "6.9.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ampicillin",
+   "key": "ampicillin",
+   "components": [
+    "ampicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Anti-D immunoglobulin",
+   "key": "anti-d immunoglobulin",
+   "components": [
+    "anti-d immunoglobulin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Anti-rabies immunoglobulin",
+   "key": "anti-rabies immunoglobulin",
+   "components": [
+    "anti-rabies immunoglobulin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Anti-tetanus immunoglobulin",
+   "key": "anti-tetanus immunoglobulin",
+   "components": [
+    "anti-tetanus immunoglobulin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Arsenic trioxide",
+   "key": "arsenic trioxide",
+   "components": [
+    "arsenic trioxide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.5"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Artemether + Lumefantrine",
+   "key": "artemether + lumefantrine",
+   "components": [
+    "artemether",
+    "lumefantrine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Artesunate",
+   "key": "artesunate",
+   "components": [
+    "artesunate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Artesunate + Sulphadoxine - Pyrimethamine",
+   "key": "artesunate + sulphadoxine - pyrimethamine",
+   "components": [
+    "artesunate",
+    "sulphadoxine - pyrimethamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ascorbic acid",
+   "key": "ascorbic acid",
+   "components": [
+    "ascorbic acid"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Atazanavir + Ritonavir",
+   "key": "atazanavir + ritonavir",
+   "components": [
+    "atazanavir",
+    "ritonavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.4.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Atorvastatin",
+   "key": "atorvastatin",
+   "components": [
+    "atorvastatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.6",
+    "10.6.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Atracurium",
+   "key": "atracurium",
+   "components": [
+    "atracurium"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.4",
+    "1.4.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Atropine",
+   "key": "atropine",
+   "components": [
+    "atropine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.3",
+    "1.3.1",
+    "21.5",
+    "21.5.1",
+    "4.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Azathioprine",
+   "key": "azathioprine",
+   "components": [
+    "azathioprine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.4",
+    "2.4.1",
+    "7.3",
+    "7.3.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Azithromycin",
+   "key": "azithromycin",
+   "components": [
+    "azithromycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.1",
+    "6.7",
+    "6.7.6.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Baclofen",
+   "key": "baclofen",
+   "components": [
+    "baclofen"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.4",
+    "1.4.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Barium sulphate",
+   "key": "barium sulphate",
+   "components": [
+    "barium sulphate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.2",
+    "12.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "BCG vaccine",
+   "key": "bcg vaccine",
+   "components": [
+    "bcg vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Bedaquiline",
+   "key": "bedaquiline",
+   "components": [
+    "bedaquiline"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Bendamustine Hydrochloride",
+   "key": "bendamustine hydrochloride",
+   "components": [
+    "bendamustine hydrochloride"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.6"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Benzathine benzylpenicillin",
+   "key": "benzathine benzylpenicillin",
+   "components": [
+    "benzathine benzylpenicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Benzoyl peroxide",
+   "key": "benzoyl peroxide",
+   "components": [
+    "benzoyl peroxide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.4",
+    "11.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Benzylpenicillin",
+   "key": "benzylpenicillin",
+   "components": [
+    "benzylpenicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Betamethasone",
+   "key": "betamethasone",
+   "components": [
+    "betamethasone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.2",
+    "22.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Betamethasone (valerate)",
+   "key": "betamethasone (valerate)",
+   "components": [
+    "betamethasone (valerate)"
+   ],
+   "synonyms": [
+    "valerate"
+   ],
+   "sections": [
+    "22.2"
+   ],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "Bicalutamide",
+   "key": "bicalutamide",
+   "components": [
+    "bicalutamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.2",
+    "7.2.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Bisacodyl",
+   "key": "bisacodyl",
+   "components": [
+    "bisacodyl"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.5.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Bleomycin",
+   "key": "bleomycin",
+   "components": [
+    "bleomycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.7"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Bortezomib",
+   "key": "bortezomib",
+   "components": [
+    "bortezomib"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.8"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Budesonide",
+   "key": "budesonide",
+   "components": [
+    "budesonide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "24.1",
+    "24.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Budesonide +Formoterol",
+   "key": "budesonide +formoterol",
+   "components": [
+    "budesonide",
+    "formoterol"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Bupivacaine",
+   "key": "bupivacaine",
+   "components": [
+    "bupivacaine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.2",
+    "1.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Buprenorphine",
+   "key": "buprenorphine",
+   "components": [
+    "buprenorphine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.5.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Buprenorphine + Naloxone",
+   "key": "buprenorphine + naloxone",
+   "components": [
+    "buprenorphine",
+    "naloxone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Caffeine",
+   "key": "caffeine",
+   "components": [
+    "caffeine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Calamine",
+   "key": "calamine",
+   "components": [
+    "calamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.3",
+    "11.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Calcium carbonate",
+   "key": "calcium carbonate",
+   "components": [
+    "calcium carbonate"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Calcium folinate",
+   "key": "calcium folinate",
+   "components": [
+    "calcium folinate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.9"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Calcium gluconate",
+   "key": "calcium gluconate",
+   "components": [
+    "calcium gluconate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Capecitabine",
+   "key": "capecitabine",
+   "components": [
+    "capecitabine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.10"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Carbamazepine",
+   "key": "carbamazepine",
+   "components": [
+    "carbamazepine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.2",
+    "23.2.2.3",
+    "5.1",
+    "5.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Carbimazole",
+   "key": "carbimazole",
+   "components": [
+    "carbimazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.6",
+    "18.6.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Carboplatin",
+   "key": "carboplatin",
+   "components": [
+    "carboplatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.11"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Carboxymethyl cellulose",
+   "key": "carboxymethyl cellulose",
+   "components": [
+    "carboxymethyl cellulose"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.6",
+    "21.6.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cefadroxil",
+   "key": "cefadroxil",
+   "components": [
+    "cefadroxil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cefazolin",
+   "key": "cefazolin",
+   "components": [
+    "cefazolin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cefixime",
+   "key": "cefixime",
+   "components": [
+    "cefixime"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.8"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cefotaxime",
+   "key": "cefotaxime",
+   "components": [
+    "cefotaxime"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.9",
+    "6.7",
+    "6.7.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ceftazidime",
+   "key": "ceftazidime",
+   "components": [
+    "ceftazidime"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.10"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ceftriaxone",
+   "key": "ceftriaxone",
+   "components": [
+    "ceftriaxone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.11"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cefuroxime",
+   "key": "cefuroxime",
+   "components": [
+    "cefuroxime"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cetirizine",
+   "key": "cetirizine",
+   "components": [
+    "cetirizine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Chlorambucil",
+   "key": "chlorambucil",
+   "components": [
+    "chlorambucil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.12"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Chlorhexidine",
+   "key": "chlorhexidine",
+   "components": [
+    "chlorhexidine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "14.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Chloroquine",
+   "key": "chloroquine",
+   "components": [
+    "chloroquine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cholecalciferol",
+   "key": "cholecalciferol",
+   "components": [
+    "cholecalciferol"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Ciprofloxacin",
+   "key": "ciprofloxacin",
+   "components": [
+    "ciprofloxacin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.1",
+    "21.1.2",
+    "6.2.2",
+    "6.2.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cisplatin",
+   "key": "cisplatin",
+   "components": [
+    "cisplatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.13"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clarithromycin",
+   "key": "clarithromycin",
+   "components": [
+    "clarithromycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.4",
+    "6.4",
+    "6.4.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clindamycin",
+   "key": "clindamycin",
+   "components": [
+    "clindamycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.5",
+    "6.2.2",
+    "6.2.2.5",
+    "6.7",
+    "6.7.5.3",
+    "6.9.3",
+    "6.9.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clobazam",
+   "key": "clobazam",
+   "components": [
+    "clobazam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clofazimine",
+   "key": "clofazimine",
+   "components": [
+    "clofazimine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.3",
+    "6.3.1",
+    "6.4",
+    "6.4.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clomiphene citrate",
+   "key": "clomiphene citrate",
+   "components": [
+    "clomiphene citrate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.4",
+    "18.4.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clomipramine",
+   "key": "clomipramine",
+   "components": [
+    "clomipramine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.4",
+    "23.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clonazepam",
+   "key": "clonazepam",
+   "components": [
+    "clonazepam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.3",
+    "23.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clopidogrel",
+   "key": "clopidogrel",
+   "components": [
+    "clopidogrel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clotrimazole",
+   "key": "clotrimazole",
+   "components": [
+    "clotrimazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.1",
+    "11.1.1",
+    "6.5",
+    "6.5.2",
+    "6.7",
+    "6.7.5.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cloxacillin",
+   "key": "cloxacillin",
+   "components": [
+    "cloxacillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.12"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Clozapine",
+   "key": "clozapine",
+   "components": [
+    "clozapine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.1",
+    "23.1.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Co-trimoxazole [Sulphamethoxazole + Trimethoprim]",
+   "key": "co-trimoxazole sulphamethoxazole + trimethoprim",
+   "components": [
+    "co-trimoxazole sulphamethoxazole",
+    "trimethoprim"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.6",
+    "6.9.3",
+    "6.9.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Coagulation factor IX",
+   "key": "coagulation factor ix",
+   "components": [
+    "coagulation factor ix"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.3",
+    "9.3.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Coagulation factor VIII",
+   "key": "coagulation factor viii",
+   "components": [
+    "coagulation factor viii"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.3",
+    "9.3.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Coal tar + Salicylic Acid",
+   "key": "coal tar + salicylic acid",
+   "components": [
+    "coal tar",
+    "salicylic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.4",
+    "11.4.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Colchicine",
+   "key": "colchicine",
+   "components": [
+    "colchicine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.3",
+    "2.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Condom",
+   "key": "condom",
+   "components": [
+    "condom"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.2.3",
+    "18.2.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cryoprecipitate",
+   "key": "cryoprecipitate",
+   "components": [
+    "cryoprecipitate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.3",
+    "9.3.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cyclophosphamide",
+   "key": "cyclophosphamide",
+   "components": [
+    "cyclophosphamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.14"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cycloserine",
+   "key": "cycloserine",
+   "components": [
+    "cycloserine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cyclosporine",
+   "key": "cyclosporine",
+   "components": [
+    "cyclosporine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.3",
+    "7.3.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Cytosine Arabinoside",
+   "key": "cytosine arabinoside",
+   "components": [
+    "cytosine arabinoside"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.15"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "D- Penicillamine",
+   "key": "d- penicillamine",
+   "components": [
+    "d- penicillamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dabigatran",
+   "key": "dabigatran",
+   "components": [
+    "dabigatran"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dacarbazine",
+   "key": "dacarbazine",
+   "components": [
+    "dacarbazine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.16"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Daclatasvir",
+   "key": "daclatasvir",
+   "components": [
+    "daclatasvir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.8",
+    "6.8.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dapsone",
+   "key": "dapsone",
+   "components": [
+    "dapsone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.3",
+    "6.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Darunavir",
+   "key": "darunavir",
+   "components": [
+    "darunavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.4.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Darunavir + Ritonavir",
+   "key": "darunavir + ritonavir",
+   "components": [
+    "darunavir",
+    "ritonavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.4.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Daunorubicin",
+   "key": "daunorubicin",
+   "components": [
+    "daunorubicin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.17"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Delamanid",
+   "key": "delamanid",
+   "components": [
+    "delamanid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.6"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Desferrioxamine",
+   "key": "desferrioxamine",
+   "components": [
+    "desferrioxamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dexamethasone",
+   "key": "dexamethasone",
+   "components": [
+    "dexamethasone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.1",
+    "18.1.1",
+    "7.4",
+    "7.4.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dextran-40",
+   "key": "dextran-40",
+   "components": [
+    "dextran-40"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.2",
+    "9.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Diazepam",
+   "key": "diazepam",
+   "components": [
+    "diazepam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.3",
+    "7.4",
+    "7.4.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Diclofenac",
+   "key": "diclofenac",
+   "components": [
+    "diclofenac"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.1",
+    "2.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dicyclomine",
+   "key": "dicyclomine",
+   "components": [
+    "dicyclomine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Diethylcarbamazine (DEC)",
+   "key": "diethylcarbamazine (dec)",
+   "components": [
+    "diethylcarbamazine (dec)"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.1",
+    "6.1.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Digoxin",
+   "key": "digoxin",
+   "components": [
+    "digoxin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.2",
+    "10.2.3",
+    "10.4",
+    "10.4.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Diltiazem",
+   "key": "diltiazem",
+   "components": [
+    "diltiazem"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Dinoprostone",
+   "key": "dinoprostone",
+   "components": [
+    "dinoprostone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.1",
+    "22.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Diphtheria antitoxin",
+   "key": "diphtheria antitoxin",
+   "components": [
+    "diphtheria antitoxin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dobutamine",
+   "key": "dobutamine",
+   "components": [
+    "dobutamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.4",
+    "10.4.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Docetaxel",
+   "key": "docetaxel",
+   "components": [
+    "docetaxel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.18"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dolutegravir",
+   "key": "dolutegravir",
+   "components": [
+    "dolutegravir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.3.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Domperidone",
+   "key": "domperidone",
+   "components": [
+    "domperidone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Donepezil",
+   "key": "donepezil",
+   "components": [
+    "donepezil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.4",
+    "5.4.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Dopamine",
+   "key": "dopamine",
+   "components": [
+    "dopamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.4",
+    "10.4.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Doxorubicin",
+   "key": "doxorubicin",
+   "components": [
+    "doxorubicin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.19"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Doxycycline",
+   "key": "doxycycline",
+   "components": [
+    "doxycycline"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.2",
+    "6.2.2",
+    "6.2.2.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "DPT vaccine",
+   "key": "dpt vaccine",
+   "components": [
+    "dpt vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "DPT+ Hib+ Hep B vaccine",
+   "key": "dpt+ hib+ hep b vaccine",
+   "components": [
+    "dpt",
+    "hib",
+    "hep b vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Efavirenz",
+   "key": "efavirenz",
+   "components": [
+    "efavirenz"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Enalapril",
+   "key": "enalapril",
+   "components": [
+    "enalapril"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Enoxaparin",
+   "key": "enoxaparin",
+   "components": [
+    "enoxaparin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.4",
+    "8.2",
+    "8.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Entecavir",
+   "key": "entecavir",
+   "components": [
+    "entecavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.8",
+    "6.8.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Erythropoietin",
+   "key": "erythropoietin",
+   "components": [
+    "erythropoietin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.1",
+    "8.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Escitalopram",
+   "key": "escitalopram",
+   "components": [
+    "escitalopram"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.1",
+    "23.2.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Esmolol",
+   "key": "esmolol",
+   "components": [
+    "esmolol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.2",
+    "10.2.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ethambutol",
+   "key": "ethambutol",
+   "components": [
+    "ethambutol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ethinylestradiol+ Levonorgestrel",
+   "key": "ethinylestradiol + levonorgestrel",
+   "components": [
+    "ethinylestradiol",
+    "levonorgestrel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.2.1",
+    "18.2.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ethionamide",
+   "key": "ethionamide",
+   "components": [
+    "ethionamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.8"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ethyl alcohol (Denatured)",
+   "key": "ethyl alcohol (denatured)",
+   "components": [
+    "ethyl alcohol (denatured)"
+   ],
+   "synonyms": [
+    "denatured"
+   ],
+   "sections": [
+    "14.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Etoposide",
+   "key": "etoposide",
+   "components": [
+    "etoposide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.20"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fentanyl",
+   "key": "fentanyl",
+   "components": [
+    "fentanyl"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.2",
+    "2.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ferrous Salt+ Folic acid",
+   "key": "ferrous salt + folic acid",
+   "components": [
+    "ferrous salt",
+    "folic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.1",
+    "8.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ferrous salts",
+   "key": "ferrous salts",
+   "components": [
+    "ferrous salts"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Filgrastim",
+   "key": "filgrastim",
+   "components": [
+    "filgrastim"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.4",
+    "7.4.5"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fluconazole",
+   "key": "fluconazole",
+   "components": [
+    "fluconazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fludrocortisone",
+   "key": "fludrocortisone",
+   "components": [
+    "fludrocortisone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.1",
+    "18.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Flunarizine",
+   "key": "flunarizine",
+   "components": [
+    "flunarizine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.2.1",
+    "5.2.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fluorescein",
+   "key": "fluorescein",
+   "components": [
+    "fluorescein"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.1",
+    "12.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fluoxetine",
+   "key": "fluoxetine",
+   "components": [
+    "fluoxetine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.1",
+    "23.2.1.3",
+    "23.4",
+    "23.4.2",
+    "7.4",
+    "7.4.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fluphenazine",
+   "key": "fluphenazine",
+   "components": [
+    "fluphenazine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.1",
+    "23.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Folic Acid",
+   "key": "folic acid",
+   "components": [
+    "folic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.1",
+    "8.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Framycetin",
+   "key": "framycetin",
+   "components": [
+    "framycetin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.2",
+    "11.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Fresh Frozen Plasma",
+   "key": "fresh frozen plasma",
+   "components": [
+    "fresh frozen plasma"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.1",
+    "9.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Furosemide",
+   "key": "furosemide",
+   "components": [
+    "furosemide"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Fusidic acid",
+   "key": "fusidic acid",
+   "components": [
+    "fusidic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.2",
+    "11.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Gadobenate dimeglumine",
+   "key": "gadobenate dimeglumine",
+   "components": [
+    "gadobenate dimeglumine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.2",
+    "12.2.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Gefitinib",
+   "key": "gefitinib",
+   "components": [
+    "gefitinib"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.21"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Gemcitabine",
+   "key": "gemcitabine",
+   "components": [
+    "gemcitabine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.22"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Gentamicin",
+   "key": "gentamicin",
+   "components": [
+    "gentamicin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Glimepiride",
+   "key": "glimepiride",
+   "components": [
+    "glimepiride"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.1",
+    "18.3.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Glucose",
+   "key": "glucose",
+   "components": [
+    "glucose"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.2",
+    "18.3.2.1",
+    "25.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Glucose + Sodium chloride",
+   "key": "glucose + sodium chloride",
+   "components": [
+    "glucose",
+    "sodium chloride"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Glutaraldehyde",
+   "key": "glutaraldehyde",
+   "components": [
+    "glutaraldehyde"
+   ],
+   "synonyms": [],
+   "sections": [
+    "14.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Glycerin (as mentioned in IP)",
+   "key": "glycerin (as mentioned in ip)",
+   "components": [
+    "glycerin (as mentioned in ip)"
+   ],
+   "synonyms": [
+    "as mentioned in ip"
+   ],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Glyceryl trinitrate",
+   "key": "glyceryl trinitrate",
+   "components": [
+    "glyceryl trinitrate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Glycopyrrolate",
+   "key": "glycopyrrolate",
+   "components": [
+    "glycopyrrolate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.3",
+    "1.3.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Griseofulvin",
+   "key": "griseofulvin",
+   "components": [
+    "griseofulvin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Haemodialysis fluid",
+   "key": "haemodialysis fluid",
+   "components": [
+    "haemodialysis fluid"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Haloperidol",
+   "key": "haloperidol",
+   "components": [
+    "haloperidol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.1",
+    "23.1.3",
+    "7.4",
+    "7.4.7"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Halothane",
+   "key": "halothane",
+   "components": [
+    "halothane"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Heparin",
+   "key": "heparin",
+   "components": [
+    "heparin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.5",
+    "8.2",
+    "8.2.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hepatitis B immunoglobulin",
+   "key": "hepatitis b immunoglobulin",
+   "components": [
+    "hepatitis b immunoglobulin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hepatitis B vaccine",
+   "key": "hepatitis b vaccine",
+   "components": [
+    "hepatitis b vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Homatropine",
+   "key": "homatropine",
+   "components": [
+    "homatropine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.5",
+    "21.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hormone Releasing IUD",
+   "key": "hormone releasing iud",
+   "components": [
+    "hormone releasing iud"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.2.2",
+    "18.2.2.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Human chorionic gonadotropin",
+   "key": "human chorionic gonadotropin",
+   "components": [
+    "human chorionic gonadotropin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.4",
+    "18.4.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Human normal immunoglobulin",
+   "key": "human normal immunoglobulin",
+   "components": [
+    "human normal immunoglobulin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.6"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydrochlorothiazide",
+   "key": "hydrochlorothiazide",
+   "components": [
+    "hydrochlorothiazide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydrocortisone",
+   "key": "hydrocortisone",
+   "components": [
+    "hydrocortisone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.1",
+    "18.1.3",
+    "24.1",
+    "24.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydrogen peroxide",
+   "key": "hydrogen peroxide",
+   "components": [
+    "hydrogen peroxide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "14.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydroxocobalamin",
+   "key": "hydroxocobalamin",
+   "components": [
+    "hydroxocobalamin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.1",
+    "8.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydroxychloroquine",
+   "key": "hydroxychloroquine",
+   "components": [
+    "hydroxychloroquine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.4",
+    "2.4.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydroxypropyl methylcellulose",
+   "key": "hydroxypropyl methylcellulose",
+   "components": [
+    "hydroxypropyl methylcellulose"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.6",
+    "21.6.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hydroxyurea",
+   "key": "hydroxyurea",
+   "components": [
+    "hydroxyurea"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.23",
+    "8.1",
+    "8.1.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Hyoscine butyl bromide",
+   "key": "hyoscine butyl bromide",
+   "components": [
+    "hyoscine butyl bromide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.4.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ibuprofen",
+   "key": "ibuprofen",
+   "components": [
+    "ibuprofen"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.1",
+    "2.1.3",
+    "5.2",
+    "5.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ifosfamide",
+   "key": "ifosfamide",
+   "components": [
+    "ifosfamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.24"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Imatinib",
+   "key": "imatinib",
+   "components": [
+    "imatinib"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.25"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Insulin (Soluble)",
+   "key": "insulin (soluble)",
+   "components": [
+    "insulin (soluble)"
+   ],
+   "synonyms": [
+    "soluble"
+   ],
+   "sections": [
+    "18.3.1",
+    "18.3.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Insulin Glargine",
+   "key": "insulin glargine",
+   "components": [
+    "insulin glargine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.1",
+    "18.3.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Insulin Intermediate Acting (NPH)",
+   "key": "insulin intermediate acting (nph)",
+   "components": [
+    "insulin intermediate acting (nph)"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.1",
+    "18.3.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Insulin Premix",
+   "key": "insulin premix",
+   "components": [
+    "insulin premix"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Iohexol",
+   "key": "iohexol",
+   "components": [
+    "iohexol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.2",
+    "12.2.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ipratropium",
+   "key": "ipratropium",
+   "components": [
+    "ipratropium"
+   ],
+   "synonyms": [],
+   "sections": [
+    "24.1",
+    "24.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Irinotecan HCI Trihydrate",
+   "key": "irinotecan hci trihydrate",
+   "components": [
+    "irinotecan hci trihydrate"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Iron sucrose",
+   "key": "iron sucrose",
+   "components": [
+    "iron sucrose"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.1",
+    "8.1.7"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Isoflurane",
+   "key": "isoflurane",
+   "components": [
+    "isoflurane"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Isoniazid",
+   "key": "isoniazid",
+   "components": [
+    "isoniazid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.9"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Isosorbide dinitrate",
+   "key": "isosorbide dinitrate",
+   "components": [
+    "isosorbide dinitrate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.1",
+    "10.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Isosorbide-5- mononitrate",
+   "key": "isosorbide-5- mononitrate",
+   "components": [
+    "isosorbide-5- mononitrate"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Ispaghula",
+   "key": "ispaghula",
+   "components": [
+    "ispaghula"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Itraconazole",
+   "key": "itraconazole",
+   "components": [
+    "itraconazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "IUD containing Copper",
+   "key": "iud containing copper",
+   "components": [
+    "iud containing copper"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.2.2",
+    "18.2.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ivermectin",
+   "key": "ivermectin",
+   "components": [
+    "ivermectin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.1",
+    "6.1.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Japanese Encephalitis vaccine",
+   "key": "japanese encephalitis vaccine",
+   "components": [
+    "japanese encephalitis vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ketamine",
+   "key": "ketamine",
+   "components": [
+    "ketamine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "L-Asparaginase",
+   "key": "l-asparaginase",
+   "components": [
+    "l-asparaginase"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.27"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Labetalol",
+   "key": "labetalol",
+   "components": [
+    "labetalol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Lactulose",
+   "key": "lactulose",
+   "components": [
+    "lactulose"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.5.3",
+    "7.4",
+    "7.4.8"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lamivudine",
+   "key": "lamivudine",
+   "components": [
+    "lamivudine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Latanoprost",
+   "key": "latanoprost",
+   "components": [
+    "latanoprost"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.4",
+    "21.4.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lenalidomide",
+   "key": "lenalidomide",
+   "components": [
+    "lenalidomide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.28"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Letrozole",
+   "key": "letrozole",
+   "components": [
+    "letrozole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.2",
+    "7.2.2"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Leuprolide acetate",
+   "key": "leuprolide acetate",
+   "components": [
+    "leuprolide acetate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.2",
+    "7.2.3"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Levetiracetam",
+   "key": "levetiracetam",
+   "components": [
+    "levetiracetam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Levodopa + Carbidopa",
+   "key": "levodopa + carbidopa",
+   "components": [
+    "levodopa",
+    "carbidopa"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.3",
+    "5.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Levofloxacin",
+   "key": "levofloxacin",
+   "components": [
+    "levofloxacin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.10"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Levonorgestrel",
+   "key": "levonorgestrel",
+   "components": [
+    "levonorgestrel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.2.1",
+    "18.2.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Levothyroxine",
+   "key": "levothyroxine",
+   "components": [
+    "levothyroxine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.6",
+    "18.6.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lignocaine",
+   "key": "lignocaine",
+   "components": [
+    "lignocaine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.2",
+    "1.2.2",
+    "10.2",
+    "10.2.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lignocaine + Adrenaline",
+   "key": "lignocaine + adrenaline",
+   "components": [
+    "lignocaine",
+    "adrenaline"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.2",
+    "1.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Linezolid",
+   "key": "linezolid",
+   "components": [
+    "linezolid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.11"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lithium",
+   "key": "lithium",
+   "components": [
+    "lithium"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.2",
+    "23.2.2.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Loperamide",
+   "key": "loperamide",
+   "components": [
+    "loperamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.4",
+    "7.4.9"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lopinavir + Ritonavir",
+   "key": "lopinavir + ritonavir",
+   "components": [
+    "lopinavir",
+    "ritonavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.4.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Lorazepam",
+   "key": "lorazepam",
+   "components": [
+    "lorazepam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Magnesium sulphate",
+   "key": "magnesium sulphate",
+   "components": [
+    "magnesium sulphate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mannitol",
+   "key": "mannitol",
+   "components": [
+    "mannitol"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Measles vaccine",
+   "key": "measles vaccine",
+   "components": [
+    "measles vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mebendazole",
+   "key": "mebendazole",
+   "components": [
+    "mebendazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.1.1",
+    "6.1.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Medroxyprogesterone acetate",
+   "key": "medroxyprogesterone acetate",
+   "components": [
+    "medroxyprogesterone acetate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.5",
+    "18.5.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mefenamic acid",
+   "key": "mefenamic acid",
+   "components": [
+    "mefenamic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.1",
+    "2.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mefloquine",
+   "key": "mefloquine",
+   "components": [
+    "mefloquine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.2"
+   ],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "Meglumine diatrizoate",
+   "key": "meglumine diatrizoate",
+   "components": [
+    "meglumine diatrizoate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.2",
+    "12.2.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Melphalan",
+   "key": "melphalan",
+   "components": [
+    "melphalan"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.29"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Meropenem",
+   "key": "meropenem",
+   "components": [
+    "meropenem"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2",
+    "6.2.1.14"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mesna",
+   "key": "mesna",
+   "components": [
+    "mesna"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.4",
+    "7.4.11"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Metformin",
+   "key": "metformin",
+   "components": [
+    "metformin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.1",
+    "18.3.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Methotrexate",
+   "key": "methotrexate",
+   "components": [
+    "methotrexate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.4",
+    "2.4.3",
+    "7.1",
+    "7.1.30"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Methylergometrine",
+   "key": "methylergometrine",
+   "components": [
+    "methylergometrine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.1",
+    "22.1.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Methylprednisolone",
+   "key": "methylprednisolone",
+   "components": [
+    "methylprednisolone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.1",
+    "18.1.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Methylrosanilinium chloride",
+   "key": "methylrosanilinium chloride",
+   "components": [
+    "methylrosanilinium chloride"
+   ],
+   "synonyms": [
+    "gentian violet"
+   ],
+   "sections": [],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "Methylthioninium chloride",
+   "key": "methylthioninium chloride",
+   "components": [
+    "methylthioninium chloride"
+   ],
+   "synonyms": [
+    "methylene blue"
+   ],
+   "sections": [],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "Metoclopramide",
+   "key": "metoclopramide",
+   "components": [
+    "metoclopramide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.2.2",
+    "7.4",
+    "7.4.10"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Metoprolol",
+   "key": "metoprolol",
+   "components": [
+    "metoprolol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Metronidazole",
+   "key": "metronidazole",
+   "components": [
+    "metronidazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.9",
+    "6.9.1",
+    "6.9.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Midazolam",
+   "key": "midazolam",
+   "components": [
+    "midazolam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.3",
+    "1.3.3",
+    "5.1",
+    "5.1.7",
+    "7.4",
+    "7.4.12"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mifepristone",
+   "key": "mifepristone",
+   "components": [
+    "mifepristone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.1",
+    "22.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Miltefosine",
+   "key": "miltefosine",
+   "components": [
+    "miltefosine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.9.2",
+    "6.9.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Misoprostol",
+   "key": "misoprostol",
+   "components": [
+    "misoprostol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.1",
+    "22.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Montelukast",
+   "key": "montelukast",
+   "components": [
+    "montelukast"
+   ],
+   "synonyms": [],
+   "sections": [
+    "24.1",
+    "24.1.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Morphine",
+   "key": "morphine",
+   "components": [
+    "morphine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.3",
+    "1.3.4",
+    "2.2",
+    "2.2.2",
+    "7.4",
+    "7.4.13"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Moxifloxacin",
+   "key": "moxifloxacin",
+   "components": [
+    "moxifloxacin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.12"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mupirocin",
+   "key": "mupirocin",
+   "components": [
+    "mupirocin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Mycophenolate mofetil",
+   "key": "mycophenolate mofetil",
+   "components": [
+    "mycophenolate mofetil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.3",
+    "7.3.3"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "N-acetylcysteine",
+   "key": "n-acetylcysteine",
+   "components": [
+    "n-acetylcysteine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Naloxone",
+   "key": "naloxone",
+   "components": [
+    "naloxone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Natamycin",
+   "key": "natamycin",
+   "components": [
+    "natamycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.1",
+    "21.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Neostigmine",
+   "key": "neostigmine",
+   "components": [
+    "neostigmine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.4",
+    "1.4.3",
+    "4.2.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nevirapine",
+   "key": "nevirapine",
+   "components": [
+    "nevirapine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nicotine (for nicotine replacement therapy)",
+   "key": "nicotine (for nicotine replacement therapy)",
+   "components": [
+    "nicotine (for nicotine replacement therapy)"
+   ],
+   "synonyms": [
+    "for nicotine replacement therapy"
+   ],
+   "sections": [
+    "23.5.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nifedipine",
+   "key": "nifedipine",
+   "components": [
+    "nifedipine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.2",
+    "22.2.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nitrofurantoin",
+   "key": "nitrofurantoin",
+   "components": [
+    "nitrofurantoin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.10"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nitrous oxide",
+   "key": "nitrous oxide",
+   "components": [
+    "nitrous oxide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Noradrenaline",
+   "key": "noradrenaline",
+   "components": [
+    "noradrenaline"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.4",
+    "10.4.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Norethisterone",
+   "key": "norethisterone",
+   "components": [
+    "norethisterone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.5",
+    "18.5.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Nystatin",
+   "key": "nystatin",
+   "components": [
+    "nystatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.7"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Omeprazole",
+   "key": "omeprazole",
+   "components": [
+    "omeprazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.1",
+    "17.1.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ondansetron",
+   "key": "ondansetron",
+   "components": [
+    "ondansetron"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.2.3",
+    "7.4",
+    "7.4.14"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Oral poliomyelitis vaccine",
+   "key": "oral poliomyelitis vaccine",
+   "components": [
+    "oral poliomyelitis vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Oral rehydration salts",
+   "key": "oral rehydration salts",
+   "components": [
+    "oral rehydration salts"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.6.1",
+    "25.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ormeloxifene",
+   "key": "ormeloxifene",
+   "components": [
+    "ormeloxifene"
+   ],
+   "synonyms": [
+    "centchroman"
+   ],
+   "sections": [
+    "18.2.1"
+   ],
+   "levels": [],
+   "cross_checked": true
+  },
+  {
+   "name": "Oxaliplatin",
+   "key": "oxaliplatin",
+   "components": [
+    "oxaliplatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.31"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Oxygen",
+   "key": "oxygen",
+   "components": [
+    "oxygen"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Oxytocin",
+   "key": "oxytocin",
+   "components": [
+    "oxytocin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "22.1",
+    "22.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Paclitaxel",
+   "key": "paclitaxel",
+   "components": [
+    "paclitaxel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.32"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Pantoprazole",
+   "key": "pantoprazole",
+   "components": [
+    "pantoprazole"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.1",
+    "17.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Para- aminosalicylic acid",
+   "key": "para- aminosalicylic acid",
+   "components": [
+    "para- aminosalicylic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.13"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Paracetamol",
+   "key": "paracetamol",
+   "components": [
+    "paracetamol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.1",
+    "2.1.5",
+    "5.2",
+    "5.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Paromomycin",
+   "key": "paromomycin",
+   "components": [
+    "paromomycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.9.2",
+    "6.9.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Peritoneal dialysis solution",
+   "key": "peritoneal dialysis solution",
+   "components": [
+    "peritoneal dialysis solution"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Permethrin",
+   "key": "permethrin",
+   "components": [
+    "permethrin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.5",
+    "11.5.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Pheniramine",
+   "key": "pheniramine",
+   "components": [
+    "pheniramine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Phenobarbitone",
+   "key": "phenobarbitone",
+   "components": [
+    "phenobarbitone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Phenoxymethyl penicillin",
+   "key": "phenoxymethyl penicillin",
+   "components": [
+    "phenoxymethyl penicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.11"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Phenylephrine",
+   "key": "phenylephrine",
+   "components": [
+    "phenylephrine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.5",
+    "21.5.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Phenytoin",
+   "key": "phenytoin",
+   "components": [
+    "phenytoin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.1",
+    "5.1.9"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Phytomenadione",
+   "key": "phytomenadione",
+   "components": [
+    "phytomenadione"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Pilocarpine",
+   "key": "pilocarpine",
+   "components": [
+    "pilocarpine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.4",
+    "21.4.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Piperacillin + Tazobactam",
+   "key": "piperacillin + tazobactam",
+   "components": [
+    "piperacillin",
+    "tazobactam"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.1.13"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Platelet rich plasma/ Platelet concentrates",
+   "key": "platelet rich plasma/ platelet concentrates",
+   "components": [
+    "platelet rich plasma/ platelet concentrates"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.1",
+    "9.1.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Podophyllin resin",
+   "key": "podophyllin resin",
+   "components": [
+    "podophyllin resin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.4",
+    "11.4.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Potassium chloride",
+   "key": "potassium chloride",
+   "components": [
+    "potassium chloride"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Potassium permanganate",
+   "key": "potassium permanganate",
+   "components": [
+    "potassium permanganate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "14.2.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Povidone iodine",
+   "key": "povidone iodine",
+   "components": [
+    "povidone iodine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "14.1.5",
+    "21.1",
+    "21.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Pralidoxime chloride (2-PAM)",
+   "key": "pralidoxime chloride (2-pam)",
+   "components": [
+    "pralidoxime chloride (2-pam)"
+   ],
+   "synonyms": [
+    "2- pam",
+    "2-pam"
+   ],
+   "sections": [
+    "4.2.9"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Praziquantel",
+   "key": "praziquantel",
+   "components": [
+    "praziquantel"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.1.3",
+    "6.1.3.1"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Prednisolone",
+   "key": "prednisolone",
+   "components": [
+    "prednisolone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.1",
+    "18.1.5",
+    "21.2",
+    "21.2.1",
+    "7.2",
+    "7.2.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Primaquine",
+   "key": "primaquine",
+   "components": [
+    "primaquine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Procaine Benzylpenicillin",
+   "key": "procaine benzylpenicillin",
+   "components": [
+    "procaine benzylpenicillin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.12"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Proparacaine",
+   "key": "proparacaine",
+   "components": [
+    "proparacaine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.1",
+    "12.1.2",
+    "21.3",
+    "21.3.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Propofol",
+   "key": "propofol",
+   "components": [
+    "propofol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Propranolol",
+   "key": "propranolol",
+   "components": [
+    "propranolol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.2.1",
+    "5.2.1.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Protamine Sulphate",
+   "key": "protamine sulphate",
+   "components": [
+    "protamine sulphate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.2",
+    "8.2.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Pyrazinamide",
+   "key": "pyrazinamide",
+   "components": [
+    "pyrazinamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.14"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Pyridoxine",
+   "key": "pyridoxine",
+   "components": [
+    "pyridoxine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Quinine",
+   "key": "quinine",
+   "components": [
+    "quinine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.10.1",
+    "6.10.1.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Rabies vaccine",
+   "key": "rabies vaccine",
+   "components": [
+    "rabies vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.4",
+    "19.4.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Raltegravir",
+   "key": "raltegravir",
+   "components": [
+    "raltegravir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.3.2"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ramipril",
+   "key": "ramipril",
+   "components": [
+    "ramipril"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Red blood cells",
+   "key": "red blood cells",
+   "components": [
+    "red blood cells"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Ribavirin",
+   "key": "ribavirin",
+   "components": [
+    "ribavirin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.8",
+    "6.8.3"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Riboflavin",
+   "key": "riboflavin",
+   "components": [
+    "riboflavin"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Rifampicin",
+   "key": "rifampicin",
+   "components": [
+    "rifampicin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.3",
+    "6.3.3",
+    "6.4",
+    "6.4.15"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ringer lactate",
+   "key": "ringer lactate",
+   "components": [
+    "ringer lactate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.1.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Risperidone",
+   "key": "risperidone",
+   "components": [
+    "risperidone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.1",
+    "23.1.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Ritonavir",
+   "key": "ritonavir",
+   "components": [
+    "ritonavir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.4.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Rituximab",
+   "key": "rituximab",
+   "components": [
+    "rituximab"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.33"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Rotavirus vaccine",
+   "key": "rotavirus vaccine",
+   "components": [
+    "rotavirus vaccine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Salbutamol",
+   "key": "salbutamol",
+   "components": [
+    "salbutamol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "24.1",
+    "24.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Salicylic acid",
+   "key": "salicylic acid",
+   "components": [
+    "salicylic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.4",
+    "11.4.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sevoflurane",
+   "key": "sevoflurane",
+   "components": [
+    "sevoflurane"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.7"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Silver sulphadiazine",
+   "key": "silver sulphadiazine",
+   "components": [
+    "silver sulphadiazine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "11.2",
+    "11.2.3"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Snake Venom Antiserum",
+   "key": "snake venom antiserum",
+   "components": [
+    "snake venom antiserum"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.2",
+    "19.2.7",
+    "4.2.10"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sodium bicarbonate",
+   "key": "sodium bicarbonate",
+   "components": [
+    "sodium bicarbonate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.1.6"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sodium chloride",
+   "key": "sodium chloride",
+   "components": [
+    "sodium chloride"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.1.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": false
+  },
+  {
+   "name": "Sodium nitrite",
+   "key": "sodium nitrite",
+   "components": [
+    "sodium nitrite"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.11"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sodium Nitroprusside",
+   "key": "sodium nitroprusside",
+   "components": [
+    "sodium nitroprusside"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sodium thiosulphate",
+   "key": "sodium thiosulphate",
+   "components": [
+    "sodium thiosulphate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "4.2.12"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sodium Valproate",
+   "key": "sodium valproate",
+   "components": [
+    "sodium valproate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.2.2",
+    "23.2.2.2",
+    "5.1.10"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sofosbuvir",
+   "key": "sofosbuvir",
+   "components": [
+    "sofosbuvir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.8",
+    "6.8.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Somatostatin",
+   "key": "somatostatin",
+   "components": [
+    "somatostatin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.7.1"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Spironolactone",
+   "key": "spironolactone",
+   "components": [
+    "spironolactone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.4",
+    "10.4.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Streptokinase",
+   "key": "streptokinase",
+   "components": [
+    "streptokinase"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Streptomycin",
+   "key": "streptomycin",
+   "components": [
+    "streptomycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.4",
+    "6.4.16"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Succinylcholine",
+   "key": "succinylcholine",
+   "components": [
+    "succinylcholine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.4",
+    "1.4.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sulfasalazine",
+   "key": "sulfasalazine",
+   "components": [
+    "sulfasalazine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.4",
+    "2.4.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Sumatriptan",
+   "key": "sumatriptan",
+   "components": [
+    "sumatriptan"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.2",
+    "5.2.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Surfactant",
+   "key": "surfactant",
+   "components": [
+    "surfactant"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Tacrolimus",
+   "key": "tacrolimus",
+   "components": [
+    "tacrolimus"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.3",
+    "7.3.4"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tamoxifen",
+   "key": "tamoxifen",
+   "components": [
+    "tamoxifen"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.2",
+    "7.2.5"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Telmisartan",
+   "key": "telmisartan",
+   "components": [
+    "telmisartan"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.3",
+    "10.3.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Temozolomide",
+   "key": "temozolomide",
+   "components": [
+    "temozolomide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.34"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tenecteplase",
+   "key": "tenecteplase",
+   "components": [
+    "tenecteplase"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.5",
+    "10.5.7"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Teneligliptin",
+   "key": "teneligliptin",
+   "components": [
+    "teneligliptin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "18.3.1",
+    "18.3.1.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tenofovir Alafenamide Fumarate (TAF)",
+   "key": "tenofovir alafenamide fumarate (taf)",
+   "components": [
+    "tenofovir alafenamide fumarate (taf)"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.8",
+    "6.8.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tenofovir Disoproxil fumarate + Lamivudine",
+   "key": "tenofovir disoproxil fumarate + lamivudine",
+   "components": [
+    "tenofovir disoproxil fumarate",
+    "lamivudine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Tenofovir Disoproxil fumarate + Lamivudine + Dolutegravir",
+   "key": "tenofovir disoproxil fumarate + lamivudine + dolutegravir",
+   "components": [
+    "tenofovir disoproxil fumarate",
+    "lamivudine",
+    "dolutegravir"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Tenofovir Disoproxil fumarate + Lamivudine + Efavirenz",
+   "key": "tenofovir disoproxil fumarate + lamivudine + efavirenz",
+   "components": [
+    "tenofovir disoproxil fumarate",
+    "lamivudine",
+    "efavirenz"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Tenofovir Disproxil Fumarate (TDF)",
+   "key": "tenofovir disproxil fumarate (tdf)",
+   "components": [
+    "tenofovir disproxil fumarate (tdf)"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.4",
+    "6.8",
+    "6.8.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Terbinafine",
+   "key": "terbinafine",
+   "components": [
+    "terbinafine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.5",
+    "6.5.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tetanus toxoid",
+   "key": "tetanus toxoid",
+   "components": [
+    "tetanus toxoid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "19.3",
+    "19.3.9"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Thalidomide",
+   "key": "thalidomide",
+   "components": [
+    "thalidomide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.35"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Thiamine",
+   "key": "thiamine",
+   "components": [
+    "thiamine"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Thiopentone",
+   "key": "thiopentone",
+   "components": [
+    "thiopentone"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.1",
+    "1.1.8"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Timolol",
+   "key": "timolol",
+   "components": [
+    "timolol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "21.4",
+    "21.4.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tiotropium",
+   "key": "tiotropium",
+   "components": [
+    "tiotropium"
+   ],
+   "synonyms": [],
+   "sections": [
+    "24.1",
+    "24.1.7"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tramadol",
+   "key": "tramadol",
+   "components": [
+    "tramadol"
+   ],
+   "synonyms": [],
+   "sections": [
+    "2.2",
+    "2.2.3",
+    "7.4",
+    "7.4.15"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tranexamic acid",
+   "key": "tranexamic acid",
+   "components": [
+    "tranexamic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.2",
+    "8.2.5"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Trastuzumab",
+   "key": "trastuzumab",
+   "components": [
+    "trastuzumab"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.36"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Trihexyphenidyl",
+   "key": "trihexyphenidyl",
+   "components": [
+    "trihexyphenidyl"
+   ],
+   "synonyms": [],
+   "sections": [
+    "5.3",
+    "5.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tropicamide",
+   "key": "tropicamide",
+   "components": [
+    "tropicamide"
+   ],
+   "synonyms": [],
+   "sections": [
+    "12.1",
+    "12.1.3",
+    "21.5",
+    "21.5.4"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Tuberculin Purified Protein derivative",
+   "key": "tuberculin purified protein derivative",
+   "components": [
+    "tuberculin purified protein derivative"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Valganciclovir",
+   "key": "valganciclovir",
+   "components": [
+    "valganciclovir"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.6.2",
+    "6.6.2.1",
+    "6.7",
+    "6.7.5.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Vancomycin",
+   "key": "vancomycin",
+   "components": [
+    "vancomycin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.2.2",
+    "6.2.2.13"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Vecuronium",
+   "key": "vecuronium",
+   "components": [
+    "vecuronium"
+   ],
+   "synonyms": [],
+   "sections": [
+    "1.4",
+    "1.4.5"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Verapamil",
+   "key": "verapamil",
+   "components": [
+    "verapamil"
+   ],
+   "synonyms": [],
+   "sections": [
+    "10.2",
+    "10.2.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Vinblastine",
+   "key": "vinblastine",
+   "components": [
+    "vinblastine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.37"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Vincristine",
+   "key": "vincristine",
+   "components": [
+    "vincristine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.1",
+    "7.1.38"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Vitamin A",
+   "key": "vitamin a",
+   "components": [
+    "vitamin a"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Warfarin",
+   "key": "warfarin",
+   "components": [
+    "warfarin"
+   ],
+   "synonyms": [],
+   "sections": [
+    "8.2",
+    "8.2.6"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Water for Injection",
+   "key": "water for injection",
+   "components": [
+    "water for injection"
+   ],
+   "synonyms": [],
+   "sections": [
+    "25.2",
+    "25.2.1"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Whole blood",
+   "key": "whole blood",
+   "components": [
+    "whole blood"
+   ],
+   "synonyms": [],
+   "sections": [
+    "9.1",
+    "9.1.4"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Xylometazoline",
+   "key": "xylometazoline",
+   "components": [
+    "xylometazoline"
+   ],
+   "synonyms": [],
+   "sections": [],
+   "levels": [],
+   "cross_checked": false
+  },
+  {
+   "name": "Zidovudine",
+   "key": "zidovudine",
+   "components": [
+    "zidovudine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.8"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Zidovudine + Lamivudine",
+   "key": "zidovudine + lamivudine",
+   "components": [
+    "zidovudine",
+    "lamivudine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.9"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Zidovudine + Lamivudine + Nevirapine",
+   "key": "zidovudine + lamivudine + nevirapine",
+   "components": [
+    "zidovudine",
+    "lamivudine",
+    "nevirapine"
+   ],
+   "synonyms": [],
+   "sections": [
+    "6.7",
+    "6.7.1.10"
+   ],
+   "levels": [
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Zinc Sulphate",
+   "key": "zinc sulphate",
+   "components": [
+    "zinc sulphate"
+   ],
+   "synonyms": [],
+   "sections": [
+    "17.6.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Zoledronic acid",
+   "key": "zoledronic acid",
+   "components": [
+    "zoledronic acid"
+   ],
+   "synonyms": [],
+   "sections": [
+    "7.4",
+    "7.4.16"
+   ],
+   "levels": [
+    "T"
+   ],
+   "cross_checked": true
+  },
+  {
+   "name": "Zolpidem",
+   "key": "zolpidem",
+   "components": [
+    "zolpidem"
+   ],
+   "synonyms": [],
+   "sections": [
+    "23.3",
+    "23.3.2"
+   ],
+   "levels": [
+    "P",
+    "S",
+    "T"
+   ],
+   "cross_checked": true
+  }
+ ]
+}

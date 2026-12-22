@@ -1,0 +1,16 @@
+{
+  "_provenance": {
+    "what": "International Nonproprietary Names (INN, WHO; used by NLEM) and the United States Adopted Names (USAN) seen on imported or US-style labels, for the medicines the high-alert rules and common OPD prescriptions name. Each pair maps an alternative name to the NLEM name.",
+    "retrieved": "2026-12-22"
+  },
+  "synonyms": {
+    "epinephrine": "adrenaline",
+    "norepinephrine": "noradrenaline",
+    "acetaminophen": "paracetamol",
+    "glyburide": "glibenclamide",
+    "lidocaine": "lignocaine",
+    "albuterol": "salbutamol",
+    "mesalazine": "5-aminosalicylic acid",
+    "mesalamine": "5-aminosalicylic acid"
+  }
+}
