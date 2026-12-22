@@ -211,6 +211,7 @@ export function useVerifyItems(document: DocumentDetail | undefined, label: stri
       if (!result.queued) qc.setQueryData(qk.document(document.id), result.data);
       void qc.invalidateQueries({ queryKey: qk.documents(document.patient_id) });
       void qc.invalidateQueries({ queryKey: qk.observations(document.patient_id) });
+      void qc.invalidateQueries({ queryKey: qk.summary(document.patient_id) });
     },
   });
 }
@@ -223,6 +224,7 @@ function useItemInvalidation(documentId: string) {
       void qc.invalidateQueries({ queryKey: qk.documents(patientId) });
       void qc.invalidateQueries({ queryKey: qk.observations(patientId) });
       void qc.invalidateQueries({ queryKey: ["items", patientId] });
+      void qc.invalidateQueries({ queryKey: qk.summary(patientId) });
     }
   };
 }
@@ -272,6 +274,9 @@ export function useSummary(patientId: string, polling: boolean) {
     queryFn: () => summary.getSummary(patientId),
     enabled: !!patientId,
     refetchInterval: polling ? 3000 : false,
+    // is_stale is computed on read: a verification made at another desk
+    // shows up when the doctor comes back to this tab.
+    refetchOnWindowFocus: true,
   });
 }
 

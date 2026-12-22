@@ -321,6 +321,7 @@ const en = {
     title: "Patient snapshot",
     generatedAt: "Summary prepared {time}",
     stale: "{count} document added since this summary|{count} documents added since this summary",
+    staleRecord: "Records changed since this summary",
     regenerate: "Prepare again",
     preparing: "Preparing summary",
     prepare: "Prepare summary",

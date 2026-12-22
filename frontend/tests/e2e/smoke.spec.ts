@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { patients } from "./fixtures";
+import { patients, summary } from "./fixtures";
 import { mockApi, signIn } from "./mock-api";
 
 const P = patients[0]!.id;
@@ -146,6 +146,19 @@ test("doctor worklist shows who is with the doctor and opens the snapshot with t
   await page.goto(`/doctor/patients/${P}?visit=v-1`);
   await expect(page.getByTestId("visit-bar")).toContainText("GM-012");
   await expect(page.getByTestId("visit-bar").getByRole("button", { name: "Finish consult" })).toBeVisible();
+});
+
+test("a summary made stale by a verification offers to prepare it again", async ({ page, context }) => {
+  await signIn(context, "doctor");
+  await mockApi(page, "doctor");
+  // Later routes win: same summary, newer than every document, but the server
+  // says a verification changed the record since.
+  await page.route("**/api/patients/*/summary", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...summary, generated_at: "2030-01-01T00:00:00Z", is_stale: true }) }),
+  );
+  await page.goto(`/doctor/patients/${P}`);
+  await expect(page.getByText("Records changed since this summary")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Prepare again" })).toBeVisible();
 });
 
 test("trends use the report's own range and doctors can flag a summary line", async ({ page, context }) => {

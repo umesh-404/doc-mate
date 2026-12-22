@@ -295,6 +295,8 @@ transaction as the change.
   - `covered_document_ids`: the documents the summary drew on.
   - `unverified_item_count`: how many extracted items were left out.
   - `is_stale`: true when any document or item of the patient changed after generation (an upload, status change, verification, edit or rejection). It is computed on `GET /patients/{id}/summary`, and is `null` in the translated view.
+- **Citations.** Each citation is `{document_id, label, page, bbox, quote}`; the last three are optional and come from the cited item's extraction data (see `docs/LLM.md`, Summary safety).
+- **Empty record wording.** When no verified item exists, the `missing_data` alerts say why: no documents uploaded; N documents not processed yet; N documents could not be read; or N extracted items awaiting verification (with the count). The UI marks a summary stale whenever `is_stale` is true, not only when a document is added, and offers "Prepare again".
 - **Generation is a durable job.** `POST /patients/{id}/summary` still returns `202 {"status": "generating"}`.
 
 ## Worker and settings

@@ -218,6 +218,9 @@ function SummaryStatus({
       ? documents.filter((d) => (toDate(d.created_at)?.getTime() ?? 0) > generatedAt.getTime()).length
       : 0;
   const unverified = documents?.filter((d) => d.status === "extracted").length ?? 0;
+  // The server says when anything the summary drew on changed since: a
+  // verification, an edit or a rejection, not only a new document.
+  const stale = summary?.is_stale === true;
   return (
     <div className="flex flex-col gap-2" data-print-keep>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -230,9 +233,11 @@ function SummaryStatus({
         ) : null}
         {newer > 0 ? (
           <StatusTag tone="warning">{p(newer, m.snapshot.stale)}</StatusTag>
+        ) : stale ? (
+          <StatusTag tone="warning">{m.snapshot.staleRecord}</StatusTag>
         ) : null}
         {summary ? (
-          <Button size="sm" variant={newer > 0 ? "secondary" : "quiet"} onClick={onPrepare} busy={preparing} data-print-hide>
+          <Button size="sm" variant={newer > 0 || stale ? "secondary" : "quiet"} onClick={onPrepare} busy={preparing} data-print-hide>
             <RefreshCw aria-hidden />
             {preparing ? m.snapshot.preparing : m.snapshot.regenerate}
           </Button>

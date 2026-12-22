@@ -324,6 +324,7 @@ const messages: Messages = {
     title: "मरीज़ स्नैपशॉट",
     generatedAt: "सारांश {time} पर तैयार",
     stale: "इस सारांश के बाद {count} दस्तावेज़ जुड़ा|इस सारांश के बाद {count} दस्तावेज़ जुड़े",
+    staleRecord: "इस सारांश के बाद रिकॉर्ड बदले हैं",
     regenerate: "फिर से तैयार करें",
     preparing: "सारांश तैयार हो रहा है",
     prepare: "सारांश तैयार करें",

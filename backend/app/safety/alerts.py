@@ -172,19 +172,56 @@ def _abnormal_lab_alerts(context: list[dict]) -> list[dict]:
     return alerts
 
 
-def _missing_data_alerts(context: list[dict]) -> list[dict]:
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _empty_record_texts(record_state: dict | None) -> list[str]:
+    """Why there is nothing verified to summarise, in the record's own terms.
+
+    ``record_state`` counts the patient's documents by state and the extracted
+    items still awaiting verification. Without it (older callers) the wording
+    stays neutral rather than claiming nothing was ingested.
+    """
+    if record_state is None:
+        return ["No verified clinical records for this patient yet."]
+    documents = int(record_state.get("documents") or 0)
+    unprocessed = int(record_state.get("unprocessed_documents") or 0)
+    failed = int(record_state.get("failed_documents") or 0)
+    awaiting = int(record_state.get("awaiting_verification") or 0)
+    if documents == 0:
+        return ["No documents uploaded yet for this patient."]
+    texts: list[str] = []
+    if awaiting:
+        texts.append(
+            f"{_plural(awaiting, 'extracted item awaits', 'extracted items await')} "
+            "verification; left out of this summary until verified."
+        )
+    if unprocessed:
+        texts.append(
+            f"{_plural(unprocessed, 'document is', 'documents are')} not processed yet."
+        )
+    if failed:
+        texts.append(
+            f"{_plural(failed, 'document', 'documents')} could not be read; "
+            "re-process from the documents list."
+        )
+    if not texts:
+        texts.append(
+            "No clinical items were found in this patient's verified documents."
+        )
+    return texts
+
+
+def _missing_data_alerts(context: list[dict], record_state: dict | None = None) -> list[dict]:
     alerts: list[dict] = []
     kinds = {str(f.get("kind")) for f in context}
 
     if not context:
-        alerts.append(
-            {
-                "level": "info",
-                "kind": "missing_data",
-                "text": "No clinical records ingested yet for this patient.",
-                "citations": [],
-            }
-        )
+        for text in _empty_record_texts(record_state):
+            alerts.append(
+                {"level": "info", "kind": "missing_data", "text": text, "citations": []}
+            )
         return alerts
 
     if "allergy" not in kinds:
@@ -223,14 +260,19 @@ def _dedupe_citations(citations: list[dict]) -> list[dict]:
     return out
 
 
-def build_alerts(context: list[dict]) -> list[dict]:
-    """Assemble the full, ordered list of alerts for a patient's facts."""
+def build_alerts(context: list[dict], record_state: dict | None = None) -> list[dict]:
+    """Assemble the full, ordered list of alerts for a patient's facts.
+
+    ``record_state`` (``documents``, ``unprocessed_documents``,
+    ``failed_documents``, ``awaiting_verification``: counts) lets an empty
+    record say *why* it is empty.
+    """
     context = context or []
     alerts: list[dict] = []
     alerts.extend(_allergy_alerts(context))
     alerts.extend(_interaction_alerts(context))
     alerts.extend(_abnormal_lab_alerts(context))
-    alerts.extend(_missing_data_alerts(context))
+    alerts.extend(_missing_data_alerts(context, record_state))
     # Most severe first; stable within a level.
     alerts.sort(key=lambda a: _LEVEL_ORDER.get(a["level"], 9))
     return alerts

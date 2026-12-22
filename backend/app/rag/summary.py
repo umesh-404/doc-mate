@@ -72,6 +72,23 @@ def _reviewed_document_ids(db: Session, patient_id: uuid.UUID) -> set[str]:
     return {str(r[0]) for r in rows}
 
 
+def record_state(db: Session, patient_id: uuid.UUID, awaiting_verification: int) -> dict:
+    """Counts that explain an empty summary: documents by processing state,
+    and extracted items still awaiting verification."""
+    statuses = [
+        getattr(st, "value", st)
+        for (st,) in db.execute(
+            select(Document.status).where(Document.patient_id == patient_id)
+        ).all()
+    ]
+    return {
+        "documents": len(statuses),
+        "unprocessed_documents": sum(1 for st in statuses if st in ("uploaded", "processing")),
+        "failed_documents": sum(1 for st in statuses if st == "failed"),
+        "awaiting_verification": awaiting_verification,
+    }
+
+
 def _pending_flags(pending: list[dict]) -> list[dict]:
     """One flag per source document with unverified extractions.
 
@@ -229,7 +246,7 @@ def generate_patient_summary(
         flags["items"] = [gate_flag] + list(flags.get("items", []))
     # Alerts are computed from verified structured facts only — narrative
     # prose and unconfirmed extractions must never drive a safety alert.
-    alerts = build_alerts(context)
+    alerts = build_alerts(context, record_state(db, patient_id, len(pending)))
     pending_allergies = sum(1 for p in pending if p.get("kind") == "allergy")
     if pending_allergies:
         alerts.insert(
