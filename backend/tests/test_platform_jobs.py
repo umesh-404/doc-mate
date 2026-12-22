@@ -264,9 +264,17 @@ def test_unverified_items_are_excluded_from_summary(client, db, ctx, actor):
 
 def test_rejected_items_never_reach_summary_and_edits_keep_original(client, db, ctx, actor):
     pid = ctx["patient"]["id"]
-    doc = _upload(client, ctx["patient"])
+    # The offline stub seeds its extraction from the (random) document id, so
+    # a document can come back with a single item; this test needs two.
+    for _ in range(20):
+        doc = _upload(client, ctx["patient"])
+        items = _items(db, doc["id"])
+        if len(items) >= 2:
+            break
+        # Verify the discarded document so it adds no unverified items.
+        client.post(f"/documents/{doc['id']}/verify")
+    assert len(items) >= 2
     actor.user = ctx["doc"]  # summaries are doctor-only (role matrix)
-    items = _items(db, doc["id"])
     client.post(f"/documents/{doc['id']}/verify")
     rejected, edited = items[0], items[1]
     r = client.post(f"/clinical-items/{rejected.id}/reject", json={"reason": "belongs to another patient"})
@@ -285,7 +293,14 @@ def test_rejected_items_never_reach_summary_and_edits_keep_original(client, db, 
     client.post(f"/patients/{pid}/summary")
     s = client.get(f"/patients/{pid}/summary").json()
     text = " ".join(_summary_texts(s, flags=False) + _summary_texts(s, flags=True))
-    others = [i.label for i in items if i.id != rejected.id]
+    db.expire_all()
+    others = [
+        i.label
+        for i in db.execute(
+            select(ClinicalItem).where(ClinicalItem.patient_id == uuid.UUID(pid))
+        ).scalars()
+        if i.id != rejected.id
+    ]
     if rejected.label not in others:
         assert rejected.label not in text
     assert s["unverified_item_count"] == 0
