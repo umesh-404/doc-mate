@@ -12,15 +12,18 @@ from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
     Enum as SAEnum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -41,6 +44,9 @@ def _uuid_pk() -> Mapped[uuid.UUID]:
 class UserRole(str, enum.Enum):
     reception = "reception"
     doctor = "doctor"
+    # System administrator: user management and audit review. Not a clinical
+    # role, so it has no access to patient content (docs/api/auth-admin.md).
+    admin = "admin"
 
 
 class DocumentStatus(str, enum.Enum):
@@ -73,6 +79,10 @@ class ClinicalItemKind(str, enum.Enum):
 # ---------------------------------------------------------------------------
 class User(TimestampMixin, Base):
     __tablename__ = "users"
+    # Logins are case-insensitive, so uniqueness is too (migration 0004).
+    __table_args__ = (
+        Index("ux_users_email_lower", text("lower(email)"), unique=True),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     email: Mapped[str] = mapped_column(
@@ -85,6 +95,38 @@ class User(TimestampMixin, Base):
     )
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
+    )
+
+    # Security state (migration 0004) ------------------------------------
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    failed_login_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    mfa_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    # Fernet-encrypted base32 TOTP secrets (never stored in clear).
+    mfa_secret_encrypted: Mapped[str | None] = mapped_column(
+        String(512), nullable=True
+    )
+    mfa_pending_secret_encrypted: Mapped[str | None] = mapped_column(
+        String(512), nullable=True
+    )
+    # Last accepted TOTP time-step, so a code cannot be replayed.
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deactivated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
 
@@ -336,6 +378,39 @@ class AuditAction(str, enum.Enum):
     consent_grant = "consent_grant"
     consent_revoke = "consent_revoke"
     break_glass = "break_glass"
+    # Added in migration 0004 (security hardening).
+    create_patient = "create_patient"
+    list_patients = "list_patients"
+    list_documents = "list_documents"
+    upload_document = "upload_document"
+    view_consent = "view_consent"
+    view_audit = "view_audit"
+    view_consult_note = "view_consult_note"
+    capture_consult = "capture_consult"
+    verify_consult = "verify_consult"
+    view_clinical_data = "view_clinical_data"
+    view_triage = "view_triage"
+    view_evaluation = "view_evaluation"
+    abha_lookup = "abha_lookup"
+    search_record = "search_record"
+    transcribe_audio = "transcribe_audio"
+    view_surveillance = "view_surveillance"
+    login_success = "login_success"
+    login_failure = "login_failure"
+    logout = "logout"
+    refresh_reuse = "refresh_reuse"
+    password_change = "password_change"
+    mfa_enroll = "mfa_enroll"
+    mfa_disable = "mfa_disable"
+    user_create = "user_create"
+    user_deactivate = "user_deactivate"
+    user_reactivate = "user_reactivate"
+    user_password_reset = "user_password_reset"
+    user_unlock = "user_unlock"
+    user_role_change = "user_role_change"
+    user_mfa_reset = "user_mfa_reset"
+    list_users = "list_users"
+    audit_verify = "audit_verify"
 
 
 class Consent(TimestampMixin, Base):
@@ -382,20 +457,28 @@ class Consent(TimestampMixin, Base):
 
 
 class AuditLog(TimestampMixin, Base):
-    """Append-only record of who accessed what, and why.
+    """Append-only, hash-chained record of who accessed what, and why.
 
-    Never store patient content here — ids, actor, and action only, so the
-    audit trail itself can never leak PHI (PROJECT.md sections 4 and 10).
+    Never store patient content here: ids, actor, action, outcome and coded
+    values only, so the audit trail itself can never leak PHI (PROJECT.md
+    sections 4 and 10).
+
+    Integrity (migration 0004): rows are chained by ``seq`` with
+    ``row_hash = sha256(prev_hash || canonical(row))`` (see
+    :mod:`app.governance.audit_chain`), a trigger rejects UPDATE/DELETE/TRUNCATE
+    on Postgres, and the actor/patient columns carry no foreign keys so that
+    deleting a user or patient can never rewrite history.
     """
 
     __tablename__ = "audit_logs"
 
     id: Mapped[uuid.UUID] = _uuid_pk()
+    # Position in the hash chain (1-based, gapless, unique).
+    seq: Mapped[int | None] = mapped_column(
+        BigInteger, unique=True, index=True, nullable=True
+    )
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL"),
-        index=True,
-        nullable=True,
+        UUID(as_uuid=True), index=True, nullable=True
     )
     actor_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
     action: Mapped[AuditAction] = mapped_column(
@@ -406,16 +489,22 @@ class AuditLog(TimestampMixin, Base):
         UUID(as_uuid=True), nullable=True
     )
     patient_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("patients.id", ondelete="SET NULL"),
-        index=True,
-        nullable=True,
+        UUID(as_uuid=True), index=True, nullable=True
     )
     # Emergency override: access granted without consent, flagged for review.
     break_glass: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
     reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # HTTP status the audited request ended with (200, 403, 404...).
+    outcome: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # Coded, allow-listed extras (e.g. old/new role). Never free text.
+    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    row_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 # ---------------------------------------------------------------------------
