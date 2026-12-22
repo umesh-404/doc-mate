@@ -28,6 +28,12 @@ class ClinicalItemRead(BaseModel):
     confidence: float | None = None
     verified: bool
     source_document_id: uuid.UUID
+    # Verification provenance (pending | verified | edited | rejected).
+    review_status: str = "pending"
+    verified_by_user_id: uuid.UUID | None = None
+    verified_at: datetime | None = None
+    review_reason: str | None = None
+    original_values: dict | None = None
 
     @classmethod
     def from_orm_item(cls, item) -> "ClinicalItemRead":
@@ -41,6 +47,11 @@ class ClinicalItemRead(BaseModel):
             confidence=item.confidence,
             verified=item.verified,
             source_document_id=item.source_document_id,
+            review_status=getattr(item, "review_status", None) or "pending",
+            verified_by_user_id=getattr(item, "verified_by_user_id", None),
+            verified_at=getattr(item, "verified_at", None),
+            review_reason=getattr(item, "review_reason", None),
+            original_values=getattr(item, "original_values", None),
         )
 
 
@@ -61,6 +72,9 @@ class DocumentDetail(DocumentRead):
     # Contract field name is ``error``; the ORM column is ``error_reason``.
     error: str | None = None
     items: list[ClinicalItemRead] = []
+    # Job-queue state: attempts made so far and when processing finished.
+    processing_attempts: int = 0
+    processed_at: datetime | None = None
 
 
 class VerifyRequest(BaseModel):

@@ -1,7 +1,7 @@
 """Language routes: translated + plain-language views of a patient snapshot.
 
-Both endpoints read the generated snapshot through the RAG layer
-(``app.rag.summary``) and then transform it in the ``app.language`` package.
+Both endpoints read the latest *persisted* snapshot (they never generate or
+write one) and transform it in the ``app.language`` package.
 Translation preserves all clinical values, numbers, doses, drug names, and
 citations (PROJECT.md section 4); plain-language output simplifies jargon while
 still stating no diagnosis. Offline-by-default (glossary/template stubs); real
@@ -14,8 +14,9 @@ Contract v2:
 
 from __future__ import annotations
 
+import copy
 import uuid
-from datetime import datetime
+from collections import OrderedDict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -24,32 +25,55 @@ from sqlalchemy.orm import Session
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.language import is_stub_mode, plain_language, stub_note, translate_sections
-from app.rag.summary import generate_patient_summary
+from app.db.models import Summary
+from app.rag.summary import latest_summary
 from app.schemas.summary import Section, SummaryItem, SummaryRead
+
+from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(prefix="/patients", tags=["language"])
 
 Lang = Literal["en", "hi", "ta", "te"]
 
 
-def _load_sections(db: Session, patient_id: uuid.UUID) -> list[dict]:
-    """Generate (via the RAG layer) and return the patient's summary sections.
+def _load_summary(db: Session, patient_id: uuid.UUID) -> Summary:
+    """Return the latest persisted snapshot to translate. Never generates.
 
-    Uses English as the stable source text for downstream translation. Raises
-    404 when the patient does not exist.
+    GET routes must not write (generating here used to persist a new English
+    summary on every view and replace the doctor's latest one). The English
+    summary is the preferred source text; otherwise the newest in any language.
     """
-    summary = generate_patient_summary(db, patient_id, language="en")
+    summary = latest_summary(db, patient_id, "en") or latest_summary(db, patient_id)
     if summary is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "summary_not_found", "message": "No summary yet"},
         )
-    return list(summary.sections or [])
+    return summary
+
+
+# Derived views are cached in-process per (summary id, language, view). The
+# summary row is immutable, so a cached entry never goes stale; nothing is
+# written to the database.
+_VIEW_CACHE: OrderedDict[tuple, object] = OrderedDict()
+_VIEW_CACHE_MAX = 256
+
+
+def _cached(key: tuple, compute):
+    if key in _VIEW_CACHE:
+        _VIEW_CACHE.move_to_end(key)
+        return copy.deepcopy(_VIEW_CACHE[key])
+    value = compute()
+    _VIEW_CACHE[key] = copy.deepcopy(value)
+    if len(_VIEW_CACHE) > _VIEW_CACHE_MAX:
+        _VIEW_CACHE.popitem(last=False)
+    return value
 
 
 @router.get(
     "/{patient_id}/summary/translated",
     response_model=SummaryRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def get_translated_summary(
     patient_id: uuid.UUID,
@@ -62,8 +86,11 @@ def get_translated_summary(
     low-severity note is appended to the ``flags`` section so callers know the
     translation is glossary-based and that full MT needs real mode.
     """
-    sections = _load_sections(db, patient_id)
-    translated = translate_sections(sections, lang)
+    summary = _load_summary(db, patient_id)
+    sections = copy.deepcopy(list(summary.sections or []))
+    translated = _cached(
+        (summary.id, lang, "translated"), lambda: translate_sections(sections, lang)
+    )
 
     if lang != "en" and is_stub_mode():
         note = stub_note(lang)
@@ -75,11 +102,16 @@ def get_translated_summary(
                     )
                     break
 
+    meta = summary.generation_metadata or {}
     return SummaryRead(
-        id=uuid.uuid4(),
+        id=summary.id,
         patient_id=patient_id,
         language=lang,
-        generated_at=datetime.utcnow(),
+        generated_at=summary.created_at,
+        covered_document_ids=meta.get("covered_document_ids") or [],
+        unverified_item_count=int(meta.get("unverified_item_count") or 0),
+        alerts=meta.get("alerts") or [],
+        grounding=meta.get("grounding") or {},
         sections=[
             Section(
                 key=s["key"],
@@ -93,7 +125,7 @@ def get_translated_summary(
 
 @router.get(
     "/{patient_id}/summary/plain",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def get_plain_summary(
     patient_id: uuid.UUID,
@@ -101,6 +133,12 @@ def get_plain_summary(
     lang: Annotated[Lang, Query()] = "en",
 ) -> dict:
     """Return a short, patient-friendly plain-language narrative in ``lang``."""
-    sections = _load_sections(db, patient_id)
-    text = plain_language(sections, lang)
-    return {"language": lang, "text": text}
+    summary = _load_summary(db, patient_id)
+    sections = copy.deepcopy(list(summary.sections or []))
+    text = _cached((summary.id, lang, "plain"), lambda: plain_language(sections, lang))
+    return {
+        "language": lang,
+        "text": text,
+        "summary_id": str(summary.id),
+        "generated_at": summary.created_at.isoformat() if summary.created_at else None,
+    }

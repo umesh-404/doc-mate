@@ -82,13 +82,18 @@ NARRATIVE_DOC_TYPES = ("discharge_summary", "typed_note", "other")
 def gather_context(db: Session, patient_id: uuid.UUID) -> list[dict]:
     """Return normalized, citation-tagged clinical facts for a patient.
 
-    Exhaustive by design (see the module docstring): every ClinicalItem is
-    returned, newest first. This is the backbone of the summary and must not be
+    Exhaustive by design (see the module docstring): every ClinicalItem that
+    was not rejected in review is returned, newest first. Callers that build
+    doctor-facing output must filter on ``verified`` (see app.rag.summary). This is the backbone of the summary and must not be
     reduced to a top-k — omission is a safety failure, not a performance win.
     """
     stmt = (
         select(ClinicalItem)
-        .where(ClinicalItem.patient_id == patient_id)
+        .where(
+            ClinicalItem.patient_id == patient_id,
+            # Items a human rejected are not facts about this patient.
+            ClinicalItem.review_status != "rejected",
+        )
         .order_by(ClinicalItem.effective_date.desc().nullslast())
     )
     items = list(db.execute(stmt).scalars().all())
@@ -118,6 +123,7 @@ def gather_context(db: Session, patient_id: uuid.UUID) -> list[dict]:
                 else None,
                 "confidence": item.confidence,
                 "verified": item.verified,
+                "review_status": item.review_status,
                 "document_id": str(item.source_document_id),
                 "citation_label": label,
             }
