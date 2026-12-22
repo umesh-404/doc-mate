@@ -255,10 +255,14 @@ def test_worklist_carries_patient_display_fields_and_is_audited(client, db, opd,
     assert row["sex"] == "F"
     assert "Outside Person" not in str(rows)
 
+    # audit_logs is append-only and not truncated between Postgres tests,
+    # so look only at this doctor's rows.
     audit = db.execute(
-        select(AuditLog).where(AuditLog.resource_type == "worklist")
+        select(AuditLog).where(
+            AuditLog.resource_type == "worklist", AuditLog.actor_user_id == opd["doc"].id
+        )
     ).scalars().all()
-    assert audit and audit[-1].actor_user_id == opd["doc"].id
+    assert len(audit) == 1 and audit[0].outcome == 200
 
 
 def test_csv_import(client, db, opd):
