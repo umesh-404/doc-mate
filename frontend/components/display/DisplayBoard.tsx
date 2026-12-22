@@ -140,7 +140,7 @@ export function DisplayBoardScreen({ token }: { token: string }) {
   return (
     <main
       id="main"
-      className="dm-display flex min-h-dvh flex-col bg-paper text-ink"
+      className="dm-display flex min-h-dvh flex-col bg-paper text-ink lg:h-dvh lg:overflow-hidden"
       data-testid="display-board"
       data-stale={stale ? "true" : undefined}
     >
@@ -163,23 +163,23 @@ export function DisplayBoardScreen({ token }: { token: string }) {
           <p className="text-[clamp(1.25rem,2.4vw,2.5rem)] text-ink-2">{loaded ? m.display.connecting : ""}</p>
         </div>
       ) : (
-        <div className="grid flex-1 grid-cols-1 gap-0 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <section aria-labelledby="now-h" className="flex flex-col gap-[2vh] px-[4vw] py-[4vh]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-0 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <section aria-labelledby="now-h" className="@container flex min-h-0 flex-col gap-[2vh] overflow-hidden px-[4vw] py-[4vh]">
             <h2 id="now-h" className="text-[clamp(1.25rem,2.4vw,2.75rem)] font-semibold tracking-wide text-ink-2 uppercase">
               {m.display.nowServing}
             </h2>
             {serving.length === 0 ? (
               <p className="text-[clamp(1.5rem,3vw,3.5rem)] text-ink-2">{m.display.nobody}</p>
             ) : (
-              <ol className="flex flex-col gap-[1.5vh]" aria-live="polite" data-testid="now-serving">
+              <ol className="flex flex-wrap gap-x-[4cqi] gap-y-[2vh]" aria-live="polite" data-testid="now-serving">
                 {serving.slice(0, 3).map((label, i) => (
                   <li
                     key={label}
                     className={cn(
-                      "tabular font-mono leading-none font-semibold",
+                      "tabular font-mono leading-none font-semibold whitespace-nowrap",
                       i === 0
-                        ? "rounded-card bg-primary px-[2.5vw] py-[3vh] text-[clamp(4rem,11vw,13rem)] text-on-primary"
-                        : "px-[2.5vw] text-[clamp(2.5rem,6vw,7rem)] text-ink",
+                        ? "basis-full rounded-card bg-primary px-[5cqi] py-[3vh] text-[clamp(3rem,14cqi,12rem)] text-on-primary"
+                        : "px-[5cqi] text-[clamp(2rem,7.5cqi,6rem)] text-ink",
                     )}
                   >
                     {label}
@@ -190,7 +190,7 @@ export function DisplayBoardScreen({ token }: { token: string }) {
           </section>
           <section
             aria-labelledby="next-h"
-            className="flex flex-col gap-[2vh] border-line px-[4vw] py-[4vh] max-lg:border-t-2 lg:border-l-2"
+            className="@container flex min-h-0 flex-col gap-[2vh] overflow-hidden border-line px-[4vw] py-[4vh] max-lg:border-t-2 lg:border-l-2"
           >
             <h2 id="next-h" className="text-[clamp(1.25rem,2.4vw,2.75rem)] font-semibold tracking-wide text-ink-2 uppercase">
               {m.display.next}
@@ -198,9 +198,9 @@ export function DisplayBoardScreen({ token }: { token: string }) {
             {next.length === 0 ? (
               <p className="text-[clamp(1.25rem,2.4vw,2.5rem)] text-ink-2">{m.display.noneWaiting}</p>
             ) : (
-              <ol className="grid grid-cols-2 gap-x-[3vw] gap-y-[2vh]" data-testid="next-up">
+              <ol className="grid grid-cols-2 gap-x-[6cqi] gap-y-[2.5vh]" data-testid="next-up">
                 {next.slice(0, 10).map((label) => (
-                  <li key={label} className="tabular font-mono text-[clamp(2rem,4.2vw,5rem)] leading-none font-semibold">
+                  <li key={label} className="tabular font-mono text-[clamp(1.75rem,7.5cqi,5rem)] leading-none font-semibold whitespace-nowrap">
                     {label}
                   </li>
                 ))}

@@ -101,7 +101,7 @@ function BarList({
               <span
                 aria-hidden
                 className="h-4 rounded-r-[4px] bg-primary"
-                style={{ width: `${Math.max(2, (r.count / max) * 100)}%`, maxWidth: "calc(100% - 3rem)" }}
+                style={{ width: `${(r.count / max) * 100}%`, maxWidth: "calc(100% - 3rem)" }}
               />
               <span className="tabular font-mono text-dense text-ink">{r.count.toLocaleString(tag)}</span>
             </span>

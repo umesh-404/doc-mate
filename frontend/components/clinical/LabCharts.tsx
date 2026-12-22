@@ -234,6 +234,15 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
   const range = series.range;
   const bandTop = range?.high !== undefined ? y(range.high) : 0;
   const bandBottom = range?.low !== undefined ? y(range.low) : h;
+  // The band's two-line label and the last value's label share the right
+  // margin; move the band label clear of the value when they would overlap.
+  const lastPt = pts[pts.length - 1];
+  const bandMid = (bandTop + bandBottom) / 2;
+  const lastY = lastPt ? y(lastPt.value) : null;
+  const refLabelY =
+    lastY !== null && Math.abs(lastY - bandMid) < 26
+      ? Math.min(h - 14, Math.max(14, lastY + (lastY <= bandMid ? 30 : -30)))
+      : bandMid;
   const rangeText = formatRange(range, series.unit, tag);
   const activePoint = active !== null ? pts[active] : null;
 
@@ -285,10 +294,10 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
               {range ? (
                 <>
                   <rect data-ref-band x={0} y={bandTop} width={w} height={Math.max(0, bandBottom - bandTop)} fill="var(--ref-band)" />
-                  <text x={w + 8} y={(bandTop + bandBottom) / 2} dy="-0.2em" className="fill-ink-2 text-[11px]">
+                  <text x={w + 8} y={refLabelY} dy="-0.2em" className="fill-ink-2 text-[11px]">
                     {t(m.labs.ref, { range: "" }).trim()}
                   </text>
-                  <text x={w + 8} y={(bandTop + bandBottom) / 2} dy="1.1em" className="fill-ink-2 font-mono text-[11px]">
+                  <text x={w + 8} y={refLabelY} dy="1.1em" className="fill-ink-2 font-mono text-[11px]">
                     {rangeText}
                   </text>
                 </>

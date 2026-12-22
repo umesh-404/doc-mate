@@ -52,7 +52,7 @@ export function Segmented<V extends string>({
           )}
         >
           <Radio.Root value={o.value} className="peer absolute inset-0 opacity-0" />
-          <span className="pointer-events-none">{o.label}</span>
+          <span className={cn("pointer-events-none", !vertical && "whitespace-nowrap")}>{o.label}</span>
         </label>
       ))}
     </RadioGroup>

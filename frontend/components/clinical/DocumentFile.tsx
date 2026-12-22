@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, ZoomIn, ZoomOut } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError } from "@/lib/api/client";
 import { getDocumentFile } from "@/lib/api/documents";
@@ -43,6 +43,7 @@ export function DocumentFile({
     },
     [url],
   );
+  const noPdfViewer = useSyncExternalStore(noopSubscribe, readNoPdfViewer, () => false);
   const [zoom, setZoom] = useState(1);
   const markRef = useRef<HTMLDivElement>(null);
   const validBox = bbox && bbox.length === 4 && bbox.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) && bbox[2] > bbox[0] && bbox[3] > bbox[1];
@@ -65,7 +66,11 @@ export function DocumentFile({
 
   return (
     <figure className={cn("flex flex-col gap-2", className)} data-testid="document-file">
-      {isPdf ? (
+      {isPdf && noPdfViewer ? (
+        <p className="rounded-card border border-line bg-sunken px-3 py-3 text-dense text-ink-2" data-testid="pdf-no-viewer">
+          {m.citation.pdfFallback}
+        </p>
+      ) : isPdf ? (
         <object
           data={`${url}${page ? `#page=${page}` : ""}`}
           type="application/pdf"
@@ -138,4 +143,14 @@ export function DocumentFile({
       </figcaption>
     </figure>
   );
+}
+
+const noopSubscribe = () => () => {};
+/**
+ * `navigator.pdfViewerEnabled` is false where the browser cannot show a PDF
+ * inline (for example headless or some mobile browsers). Only an explicit
+ * false hides the embed; an older browser without the property keeps it.
+ */
+function readNoPdfViewer(): boolean {
+  return typeof navigator !== "undefined" && (navigator as Navigator & { pdfViewerEnabled?: boolean }).pdfViewerEnabled === false;
 }
