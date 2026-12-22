@@ -1,0 +1,98 @@
+name: Deploy
+
+# Production deploy over Tailscale. The "production" GitHub Environment must
+# require reviewer approval; its secrets/variables are listed in
+# docs/DEPLOYMENT.md ("CI/CD").
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA to deploy (an image set already released)
+        required: true
+        type: string
+      action:
+        description: deploy, or rollback to the previous release
+        required: true
+        default: deploy
+        type: choice
+        options: [deploy, rollback]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://${{ vars.DOMAIN }}
+    permissions:
+      contents: read
+      id-token: write     # Tailscale workload identity federation
+    env:
+      SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+      ACTION: ${{ inputs.action || 'deploy' }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+    steps:
+      - name: Validate input
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "SHA must be a full 40-character commit id"; exit 1; }
+          [[ -n "$DEPLOY_HOST" ]] || { echo "vars.DEPLOY_HOST is not set"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - name: Join tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          version: "1.106.7"
+          ping: ${{ vars.DEPLOY_HOST }}
+
+      - name: SSH setup
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 0600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host %s\n  User deploy\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n' "$DEPLOY_HOST" > ~/.ssh/config
+
+      - name: Deploy
+        if: env.ACTION == 'deploy'
+        # The server's forced command (deploy/host/files/ci-deploy) unpacks the
+        # deploy/ bundle from stdin into /srv/docmate/releases/<sha> and runs
+        # deploy.sh, which verifies image signatures, migrates, rolls out,
+        # smoke-tests and rolls back on failure.
+        run: tar -C deploy -cz . | ssh "$DEPLOY_HOST" "deploy $SHA"
+
+      - name: Roll back
+        if: env.ACTION == 'rollback'
+        run: ssh "$DEPLOY_HOST" rollback < /dev/null
+
+      - name: Status
+        if: always()
+        run: ssh "$DEPLOY_HOST" status < /dev/null || true
+
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Daily pgBackRest archive check
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=5m
+Unit=docmate-backup@check.service
+
+[Install]
+WantedBy=timers.target

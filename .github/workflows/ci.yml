@@ -2,67 +2,219 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# Cancel superseded runs on the same ref to save minutes.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "24"
+  RUFF_VERSION: "0.17.8"
+  PIP_AUDIT_VERSION: "2.10.1"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TRIVY_VERSION: "v0.77.0"
+
 jobs:
   backend:
-    name: Backend (Python 3.11)
-    runs-on: ubuntu-latest
+    name: Backend (lint, migrations, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        # Same image digest as pgvector/pgvector:1.0.0-pg17-trixie used in production.
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env:
+          POSTGRES_USER: docmate
+          POSTGRES_PASSWORD: docmate
+          POSTGRES_DB: docmate
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docmate -d docmate"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
-      # Stub LLM mode (default) so tests need no external providers/keys.
+      DATABASE_URL: postgresql+psycopg://docmate:docmate@localhost:5432/docmate
       LLM_PROVIDER: ""
+      UPLOAD_SCAN: "off"
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.11"
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt "ruff==${RUFF_VERSION}"
 
-      - name: Import smoke test
-        run: python -c "import app.main; print('app.main imported OK')"
+      - name: Ruff
+        run: ruff check --output-format=github .
 
-      - name: Run tests
+      - name: Enable extensions
+        env:
+          PGPASSWORD: docmate
+        run: psql -h localhost -U docmate -d docmate -c 'CREATE EXTENSION IF NOT EXISTS vector'
+
+      - name: Migrations apply cleanly
+        run: alembic upgrade head
+
+      - name: Models match migrations
+        run: alembic check
+
+      - name: Tests
         run: pytest -q
 
   frontend:
-    name: Frontend (Node 20)
-    runs-on: ubuntu-latest
+    name: Frontend (lint, typecheck, test, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: frontend
     env:
-      # Provided at build so NEXT_PUBLIC_API_URL is defined during `next build`.
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Same value the production image is built with (Caddy routes /api/*).
+      NEXT_PUBLIC_API_URL: /api
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "20"
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm run typecheck
+      - run: npm test --if-present
+      - run: npm run build
 
-      - name: Typecheck
-        run: npm run typecheck
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: pip-audit (backend)
+        run: |
+          python -m pip install "pip-audit==${PIP_AUDIT_VERSION}"
+          pip-audit --strict --progress-spinner off -r backend/requirements.txt
+
+      - name: npm audit (frontend, runtime dependencies)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  secrets-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The gitleaks CLI is MIT-licensed; the gitleaks GitHub Action needs a
+      # licence key for organisation repositories, so the CLI is used directly.
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+
+      - name: Scan history
+        run: /tmp/gitleaks git --redact --no-banner --exit-code 1 .
+
+  trivy-config:
+    name: Trivy (Dockerfiles and repo dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          version: ${{ env.TRIVY_VERSION }}
+
+  images:
+    name: Image build check (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api, context: backend, target: api }
+          - { name: worker, context: backend, target: worker }
+          - { name: web, context: frontend, target: "" }
+          - { name: caddy, context: deploy/caddy, target: "" }
+          - { name: postgres, context: deploy/postgres, target: "" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build
-        run: npm run build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          push: false
+          load: true
+          tags: docmate-${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: docmate-${{ matrix.name }}:ci
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          version: ${{ env.TRIVY_VERSION }}

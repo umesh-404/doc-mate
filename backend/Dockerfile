@@ -1,70 +1,125 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# Doc-mate backend — production image (FastAPI + Uvicorn workers)
+# Doc-mate backend images
 # =============================================================================
-# Multi-stage build:
-#   1. builder — compiles/collects dependency wheels into an isolated venv.
-#   2. runtime — slim image with only the venv + app code, running as non-root.
+# One Dockerfile, two runtime targets built from the same dependency layer:
 #
-# Config is 100% env-driven (see backend/.env.example). NO secrets are baked
-# into the image — DATABASE_URL, JWT_SECRET, S3_*, LLM_* etc. are injected at
-# runtime by the host platform. Stub LLM mode needs no provider key.
+#   api     FastAPI under uvicorn. Small: no OCR system libraries.
+#   worker  Job worker (`python -m app.worker`). Adds Tesseract with the Indic
+#           language packs, so OCR work never bloats the API image.
+#
+#   docker build --target api    -t docmate-api    backend/
+#   docker build --target worker -t docmate-worker backend/
+#
+# Both run as an unprivileged user (uid 10001) and are designed for a
+# read-only root filesystem: the only writable path they need is /tmp, which
+# compose mounts as tmpfs. No secrets are baked in; all configuration arrives
+# as environment variables at runtime.
 # -----------------------------------------------------------------------------
 
-# ----------------------------- Stage 1: builder ------------------------------
-FROM python:3.11-slim AS builder
+# python:3.12.16-slim-trixie (Debian 13). Bump tag and digest together.
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+
+# ----------------------------- builder ---------------------------------------
+FROM ${PYTHON_IMAGE} AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# build-essential is only needed while building wheels; it never reaches runtime.
+# Compilers are only needed if a dependency has no wheel for this platform.
+# They stay in this stage and never reach a runtime image.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# Isolated virtualenv we can copy wholesale into the runtime stage.
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-WORKDIR /app
+WORKDIR /build
 COPY requirements.txt .
-RUN pip install --upgrade pip \
-    && pip install -r requirements.txt
+# Test-only tooling is removed (it has no place in a runtime image), then the
+# venv is byte-compiled once so a read-only runtime never writes .pyc files.
+RUN pip install --no-compile -r requirements.txt \
+    && pip uninstall -y pytest pluggy iniconfig \
+    && python -m compileall -q /opt/venv
 
-# ----------------------------- Stage 2: runtime ------------------------------
-FROM python:3.11-slim AS runtime
+# ----------------------------- runtime base ----------------------------------
+FROM ${PYTHON_IMAGE} AS runtime-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    # Number of Uvicorn worker processes. Override per host/plan (start ~2).
-    WEB_CONCURRENCY=2 \
-    PORT=8000
+    # Anything that insists on a writable home or cache dir gets tmpfs.
+    HOME=/tmp \
+    XDG_CACHE_HOME=/tmp/.cache
 
-# Copy the pre-built virtualenv from the builder (no compilers in final image).
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /nonexistent --shell /usr/sbin/nologin app
+
 COPY --from=builder /opt/venv /opt/venv
 
-# Create an unprivileged user to run the app.
-RUN addgroup --system app && adduser --system --ingroup app --home /app app
-
 WORKDIR /app
-COPY . .
-RUN chown -R app:app /app
+# Only what the processes need at runtime. Tests, seeders and dev scripts are
+# excluded by .dockerignore and by this explicit list.
+COPY --chown=root:root app ./app
+COPY --chown=root:root alembic ./alembic
+COPY --chown=root:root alembic.ini ./alembic.ini
+RUN python -m compileall -q /app/app /app/alembic
 
-USER app
+# ----------------------------- api -------------------------------------------
+FROM runtime-base AS api
 
+USER 10001:10001
 EXPOSE 8000
 
-# Container-level health probe hitting the app's /health endpoint. Uses the
-# stdlib (no curl in slim) so it works without extra packages. Honors $PORT.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD python -c "import os,urllib.request,sys; \
-url='http://127.0.0.1:%s/health' % os.environ.get('PORT','8000'); \
-sys.exit(0 if urllib.request.urlopen(url, timeout=4).status == 200 else 1)" || exit 1
+# Liveness only (no dependencies). The probe also reports unhealthy while a
+# drain marker exists, so a zero-downtime rollout can take the old container
+# out of the proxy pool before stopping it (see deploy/deploy.sh).
+HEALTHCHECK --interval=10s --timeout=4s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "import os,sys,urllib.request; os.path.exists('/tmp/drain') and sys.exit(1); sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3).status == 200 else 1)"]
 
-# Multiple Uvicorn workers for concurrency. $WEB_CONCURRENCY / $PORT are
-# read from the environment so the host platform can tune them. Using the
-# shell form so the variables expand at container start.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips='*'"]
+# Exec form: uvicorn is PID 1 and receives SIGTERM directly.
+# --workers defaults to $WEB_CONCURRENCY; trusted proxy IPs come from
+# $FORWARDED_ALLOW_IPS (set in compose to the Caddy address, never '*').
+CMD ["uvicorn", "app.main:app", \
+     "--host", "0.0.0.0", "--port", "8000", \
+     "--proxy-headers", \
+     "--no-server-header", \
+     "--no-access-log", \
+     "--timeout-keep-alive", "75", \
+     "--timeout-graceful-shutdown", "25"]
+
+# ----------------------------- worker ----------------------------------------
+FROM runtime-base AS worker
+
+# Tesseract OCR with English plus the Indic scripts used in Indian hospital
+# paperwork. Debian package names: tesseract-ocr-<ISO 639-2/3 code>.
+# hadolint ignore=DL3008
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        tesseract-ocr \
+        tesseract-ocr-eng \
+        tesseract-ocr-hin \
+        tesseract-ocr-tel \
+        tesseract-ocr-tam \
+        tesseract-ocr-kan \
+        tesseract-ocr-mal \
+        tesseract-ocr-mar \
+        tesseract-ocr-ben \
+        tesseract-ocr-guj \
+        tesseract-ocr-pan \
+        tesseract-ocr-ori \
+        tesseract-ocr-urd \
+    && rm -rf /var/lib/apt/lists/* \
+    && tesseract --list-langs
+
+USER 10001:10001
+
+# The job worker has no HTTP port. Container health is judged from queue
+# metrics (job age / backlog alerts), not from a probe.
+HEALTHCHECK NONE
+
+CMD ["python", "-m", "app.worker"]

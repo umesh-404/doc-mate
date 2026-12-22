@@ -1,0 +1,16 @@
+{
+  "data-root": "/srv/docmate/docker",
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "20m",
+    "max-file": "5",
+    "labels": "com.docker.compose.service"
+  },
+  "live-restore": true,
+  "icc": false,
+  "no-new-privileges": true,
+  "default-address-pools": [
+    { "base": "10.203.0.0/16", "size": 24 }
+  ],
+  "features": { "buildkit": true }
+}

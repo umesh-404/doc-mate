@@ -1,0 +1,47 @@
+# =============================================================================
+# Ops VPS (separate provider region in India): external uptime and
+# certificate monitoring for Doc-mate, independent of the production host.
+#
+#   docker compose -f compose.ops.yml up -d
+#   sudo tailscale serve --bg --https=443 http://127.0.0.1:3001
+#
+# The UI is bound to loopback and published only on the tailnet. Provision
+# this host with deploy/host/provision.sh as well (ALLOW_UNENCRYPTED=1 is
+# acceptable here: it stores no patient data).
+#
+# Monitors to create (docs/RUNBOOK.md, "Monitoring"):
+#   1. HTTP(s)  https://<DOMAIN>/api/health/ready  (expects 200; the API
+#      returns 503 when the database or storage is unavailable),
+#      interval 60 s, retries 2, "Certificate Expiry Notification" ON
+#      (Settings > Notifications: TLS expiry days 21, 14, 7).
+#   2. HTTP(s)  https://<DOMAIN>/  (web front end), interval 60 s.
+#   3. DNS  <DOMAIN> A record, expected production IP.
+#   4. HTTP(s)  http://<prod-tailnet-name>:5080/healthz  (OpenObserve, over
+#      Tailscale) - if this fails, in-stack alerting is blind.
+#   5. Ping  <prod-tailnet-name>  (host reachable over the tailnet).
+# Notifications: e-mail (SMTP) plus one push channel the on-call person reads.
+# =============================================================================
+name: docmate-ops
+
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.13@sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - /srv/ops/uptime-kuma:/app/data
+    environment:
+      TZ: Asia/Kolkata
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M

@@ -1,0 +1,602 @@
+# =============================================================================
+# Doc-mate production stack (single VPS)
+# =============================================================================
+# Run from /srv/docmate/app/deploy (a checkout of this repo) via deploy.sh, or:
+#   docker compose -f compose.prod.yml --env-file /srv/docmate/deploy.env <cmd>
+#
+# Non-secret settings come from /srv/docmate/deploy.env (template:
+# deploy/deploy.env.example). Secrets are decrypted by
+# deploy/scripts/decrypt-secrets.sh into tmpfs at /run/docmate/secrets/*.env
+# and loaded per service with env_file, so each service only sees its own.
+#
+# Networks
+#   edge    caddy, web, api                                  (internet-facing)
+#   data    api, worker, migrate, postgres, clamav, exporter  (internal)
+#   obs     collector, openobserve, glitchtip, exporters      (internal)
+#   sec     caddy <-> crowdsec                                (internal)
+#   egress  outbound internet for services that need it; inter-container
+#           traffic is disabled on this bridge (enable_icc=false)
+# Postgres, object storage credentials and admin UIs have no public ports.
+# Admin UIs bind to 127.0.0.1 and are reached over Tailscale (tailscale serve).
+# =============================================================================
+
+name: docmate
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+    labels: "com.docker.compose.service"
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *logging
+
+x-app-env: &app-env
+  ENVIRONMENT: production
+  ALLOW_STUB: "false"
+  LOG_FORMAT: json
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+  CONSENT_ENFORCEMENT: ${CONSENT_ENFORCEMENT:-enforce}
+  CORS_ORIGINS: https://${DOMAIN:?DOMAIN is required}
+  COOKIE_SECURE: "true"
+  CLAMAV_HOST: clamav
+  CLAMAV_PORT: "3310"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+services:
+  # --------------------------------------------------------------------------
+  # Edge
+  # --------------------------------------------------------------------------
+  caddy:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY:?IMAGE_REGISTRY is required}/docmate-caddy:${CADDY_IMAGE_TAG:?CADDY_IMAGE_TAG is required}
+    user: "10002:10002"
+    sysctls:
+      # Bind 80/443 without root or CAP_NET_BIND_SERVICE.
+      net.ipv4.ip_unprivileged_port_start: 0
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+      MAX_REQUEST_BODY: ${MAX_REQUEST_BODY:-26MB}
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /config
+    env_file:
+      - ${SECRETS_DIR:-/run/docmate/secrets}/caddy.env
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${DATA_ROOT:-/srv/docmate/data}/caddy/data:/data
+      - ${DATA_ROOT:-/srv/docmate/data}/caddy/config:/config
+      - ${DATA_ROOT:-/srv/docmate/data}/logs/caddy:/var/log/caddy
+    tmpfs:
+      - /tmp:size=16m
+    networks:
+      edge:
+        ipv4_address: ${CADDY_IP:-172.30.0.10}
+      sec: {}
+      obs: {}
+    depends_on:
+      crowdsec:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020/metrics"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+  crowdsec:
+    <<: *hardened
+    image: crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42
+    read_only: false            # the entrypoint installs hub items at start
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    environment:
+      COLLECTIONS: >-
+        crowdsecurity/caddy crowdsecurity/linux crowdsecurity/sshd
+        crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+      # Set to "true" to stop sharing attacker IPs with the CrowdSec community
+      # API (which also disables the community blocklist).
+      DISABLE_ONLINE_API: ${CROWDSEC_DISABLE_ONLINE_API:-false}
+      USE_WAL: "true"
+      TZ: UTC
+    env_file:
+      # BOUNCER_KEY_caddy and BOUNCER_KEY_firewall
+      - ${SECRETS_DIR:-/run/docmate/secrets}/crowdsec.env
+    volumes:
+      - ${DATA_ROOT:-/srv/docmate/data}/crowdsec/config:/etc/crowdsec
+      - ${DATA_ROOT:-/srv/docmate/data}/crowdsec/data:/var/lib/crowdsec/data
+      - ./crowdsec/acquis-caddy.yaml:/etc/crowdsec/acquis.d/caddy.yaml:ro
+      - ./crowdsec/acquis-sshd.yaml:/etc/crowdsec/acquis.d/sshd.yaml:ro
+      - ./crowdsec/acquis-appsec.yaml:/etc/crowdsec/acquis.d/appsec.yaml:ro
+      - ${DATA_ROOT:-/srv/docmate/data}/logs/caddy:/var/log/caddy:ro
+      - /var/log/auth.log:/var/log/host/auth.log:ro
+    ports:
+      # LAPI for the host nftables bouncer only.
+      - "127.0.0.1:8080:8080"
+    networks:
+      - sec
+      - egress
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  # --------------------------------------------------------------------------
+  # Application
+  # --------------------------------------------------------------------------
+  web:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY}/docmate-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    environment:
+      NODE_ENV: production
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=256m,uid=1000,gid=1000
+    networks:
+      - edge
+    labels:
+      docker-rollout.pre-stop-hook: "touch /tmp/drain && sleep 15"
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  api:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY}/docmate-api:${IMAGE_TAG}
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --proxy-headers
+      - --forwarded-allow-ips=${CADDY_IP:-172.30.0.10}
+      - --no-server-header
+      - --no-access-log
+      - --timeout-keep-alive=75
+      - --timeout-graceful-shutdown=25
+    environment:
+      <<: *app-env
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-3}
+      OTEL_SERVICE_NAME: docmate-api
+    env_file:
+      - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    tmpfs:
+      - /tmp:size=512m
+    networks:
+      - edge
+      - data
+      - obs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    labels:
+      docker-rollout.pre-stop-hook: "touch /tmp/drain && sleep 15"
+    stop_grace_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3G
+
+  worker:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY}/docmate-worker:${IMAGE_TAG}
+    environment:
+      <<: *app-env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      OTEL_SERVICE_NAME: docmate-worker
+      OMP_THREAD_LIMIT: "1"     # one Tesseract thread per job; concurrency scales jobs
+    env_file:
+      - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    tmpfs:
+      - /tmp:size=2g
+    networks:
+      - data
+      - obs
+      - egress                  # LLM endpoint and S3 object storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # SIGTERM lets the worker finish the job in hand; OCR of a long scan can
+    # take minutes, so give it time before SIGKILL.
+    stop_grace_period: 10m
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 6G
+
+  # One-shot: `docker compose run --rm migrate` (deploy.sh does this before
+  # rolling out new code). Never started by `up`.
+  migrate:
+    <<: *hardened
+    restart: "no"
+    profiles: ["tools"]
+    image: ${IMAGE_REGISTRY}/docmate-api:${IMAGE_TAG}
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-env
+    env_file:
+      - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    tmpfs:
+      - /tmp:size=64m
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Admin bootstrap, also one-shot:
+  #   docker compose run --rm -i cli create-admin --email a@b.in --name "..."
+  cli:
+    <<: *hardened
+    restart: "no"
+    profiles: ["tools"]
+    image: ${IMAGE_REGISTRY}/docmate-api:${IMAGE_TAG}
+    entrypoint: ["python", "-m", "app.cli"]
+    environment:
+      <<: *app-env
+    env_file:
+      - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    tmpfs:
+      - /tmp:size=64m
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  clamav:
+    <<: *hardened
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4
+    read_only: false            # freshclam writes signature updates
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    volumes:
+      - ${DATA_ROOT:-/srv/docmate/data}/clamav:/var/lib/clamav
+    networks:
+      - data
+      - egress                  # freshclam signature downloads
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 3G
+
+  # --------------------------------------------------------------------------
+  # Database (Postgres 17 + pgvector + pgBackRest)
+  # --------------------------------------------------------------------------
+  postgres:
+    <<: *hardened
+    image: ${IMAGE_REGISTRY}/docmate-postgres:${POSTGRES_IMAGE_TAG:?POSTGRES_IMAGE_TAG is required}
+    user: "999:999"             # postgres; data directories are pre-owned by provision.sh
+    shm_size: 1g
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: "--data-checksums --auth-host=scram-sha-256"
+    env_file:
+      # POSTGRES_PASSWORD, APP_DB_PASSWORD, MONITOR_DB_PASSWORD, PGBACKREST_*
+      - ${SECRETS_DIR:-/run/docmate/secrets}/postgres.env
+    volumes:
+      - ${DATA_ROOT:-/srv/docmate/data}/pgdata:/var/lib/postgresql/data
+      - ${DATA_ROOT:-/srv/docmate/data}/pgbackrest:/var/lib/pgbackrest
+      - ${DATA_ROOT:-/srv/docmate/data}/pgbackrest-spool:/var/spool/pgbackrest
+      - ${DATA_ROOT:-/srv/docmate/data}/logs/pgbackrest:/var/log/pgbackrest
+    tmpfs:
+      - /tmp:size=256m
+      - /var/run/postgresql:size=8m
+    networks:
+      - data
+      - egress                  # pgBackRest repo2 (offsite S3)
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    stop_grace_period: 2m
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0"
+          memory: 10G
+
+  postgres-exporter:
+    <<: *hardened
+    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
+    user: "65534:65534"
+    command:
+      - --collector.stat_archiver
+      - --collector.stat_statements
+      - --no-collector.stat_statements.include_query
+    env_file:
+      # DATA_SOURCE_NAME=postgresql://pg_exporter:...@postgres:5432/docmate?sslmode=disable
+      - ${SECRETS_DIR:-/run/docmate/secrets}/exporter.env
+    networks:
+      - data
+      - obs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+
+  # --------------------------------------------------------------------------
+  # Observability
+  # --------------------------------------------------------------------------
+  otel-collector:
+    <<: *hardened
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+    # Root inside the container only to read /var/lib/docker/containers;
+    # every capability except DAC_READ_SEARCH is dropped.
+    user: "0:0"
+    cap_add:
+      - DAC_READ_SEARCH
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    environment:
+      DOCMATE_HOSTNAME: ${DOCMATE_HOSTNAME:-docmate-prod}
+    env_file:
+      # OPENOBSERVE_BASIC_AUTH, PG_MONITOR_DSN
+      - ${SECRETS_DIR:-/run/docmate/secrets}/otel.env
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ${DATA_ROOT:-/srv/docmate/data}/logs/caddy:/var/log/caddy:ro
+      - /var/log/auth.log:/var/log/host/auth.log:ro
+      - /var/log/audit:/var/log/host/audit:ro
+      - ${DATA_ROOT:-/srv/docmate/data}/otelcol:/var/lib/otelcol
+    networks:
+      - obs
+      - data                    # sql_query receiver reads queue metadata
+    depends_on:
+      - openobserve
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  openobserve:
+    <<: *hardened
+    image: openobserve/openobserve:v1.2.0@sha256:896361d533cac56ef346d940b1ddd6664e04d5f9606bd80b4a2e28069a33020e
+    user: "10003:10003"
+    environment:
+      ZO_DATA_DIR: /data
+      ZO_HTTP_PORT: "5080"
+      ZO_WEB_URL: ${OPENOBSERVE_WEB_URL:-http://127.0.0.1:5080}
+      ZO_TELEMETRY: "false"
+      # Local (single-node) mode with object storage: parquet files go to the
+      # in-India S3 bucket; the local disk keeps WAL plus a time-ordered cache
+      # sized to hold roughly the last 30 days for fast queries.
+      ZO_LOCAL_MODE: "true"
+      ZO_LOCAL_MODE_STORAGE: s3
+      ZO_COMPACT_DATA_RETENTION_DAYS: "400"
+      ZO_DISK_CACHE_ENABLED: "true"
+      ZO_DISK_CACHE_STRATEGY: time_lru
+      ZO_DISK_CACHE_MAX_SIZE: ${OPENOBSERVE_DISK_CACHE_MB:-40960}
+    env_file:
+      # ZO_ROOT_USER_EMAIL, ZO_ROOT_USER_PASSWORD, ZO_S3_SERVER_URL,
+      # ZO_S3_REGION_NAME, ZO_S3_BUCKET_NAME, ZO_S3_ACCESS_KEY, ZO_S3_SECRET_KEY
+      - ${SECRETS_DIR:-/run/docmate/secrets}/openobserve.env
+    volumes:
+      - ${DATA_ROOT:-/srv/docmate/data}/openobserve:/data
+    tmpfs:
+      - /tmp:size=256m
+    ports:
+      - "127.0.0.1:5080:5080"
+    networks:
+      - obs
+      - egress                  # S3 bucket
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  glitchtip:
+    <<: *hardened
+    image: glitchtip/glitchtip:7.0.3@sha256:c25e1eb4cfdab78e58a9a32e6a91e2ba883151c3424ae82673b275318436150a
+    read_only: false            # GlitchTip writes uploads and temp files under /code
+    environment:
+      VALKEY_URL: redis://valkey:6379/0
+      GLITCHTIP_URL: ${GLITCHTIP_URL:-http://127.0.0.1:8001}
+      ENABLE_USER_REGISTRATION: "false"
+      ENABLE_ORGANIZATION_CREATION: "false"
+      GLITCHTIP_RETENTION_DAYS: "30"
+      PORT: "8000"
+    env_file:
+      # SECRET_KEY, DATABASE_URL, EMAIL_URL, DEFAULT_FROM_EMAIL
+      - ${SECRETS_DIR:-/run/docmate/secrets}/glitchtip.env
+    ports:
+      - "127.0.0.1:8001:8000"
+    networks:
+      - obs
+      - egress                  # SMTP for alert e-mails
+    depends_on:
+      glitchtip-db:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "python3 /code/healthcheck.py || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536M
+
+  glitchtip-db:
+    <<: *hardened
+    image: postgres:17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETUID
+      - SETGID
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_DB: glitchtip
+    env_file:
+      # POSTGRES_PASSWORD (for the glitchtip role)
+      - ${SECRETS_DIR:-/run/docmate/secrets}/glitchtip-db.env
+    volumes:
+      - ${DATA_ROOT:-/srv/docmate/data}/glitchtip-db:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp:size=64m
+      - /var/run/postgresql:size=8m
+    networks:
+      - obs
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "glitchtip", "-d", "glitchtip"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  valkey:
+    <<: *hardened
+    image: valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    # Run directly as nobody: no persistence, so the entrypoint's chown/su-exec
+    # step (which needs capabilities) is not wanted.
+    user: "65534:65534"
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    tmpfs:
+      - /data:size=16m
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  node-exporter:
+    <<: *hardened
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    user: "65534:65534"
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/host/var/lib/node_exporter/textfile
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+
+  cadvisor:
+    <<: *hardened
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
+    # cAdvisor needs broad read access to cgroups and Docker state; it is
+    # isolated on the internal obs network with no published port.
+    privileged: true
+    cap_drop: []
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service
+    devices:
+      - /dev/kmsg
+    tmpfs:
+      - /tmp:size=16m
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - obs
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          # Dynamic addresses come from the upper half; Caddy has a fixed
+          # address in the lower half so uvicorn can trust exactly one proxy.
+          ip_range: 172.30.0.128/25
+  data:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.1.0/24
+  obs:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.2.0/24
+  sec:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.3.0/24
+  egress:
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+    ipam:
+      config:
+        - subnet: 172.30.4.0/24

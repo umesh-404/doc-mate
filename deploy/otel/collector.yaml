@@ -1,0 +1,278 @@
+# =============================================================================
+# OpenTelemetry Collector (contrib 0.167.0) for Doc-mate
+# =============================================================================
+# Inputs
+#   otlp            traces/metrics/logs pushed by api and worker (OTLP/HTTP :4318)
+#   file_log/docker  every container's stdout/stderr (json-file driver)
+#   file_log/caddy   Caddy access log (query strings already stripped by Caddy)
+#   file_log/host    host auth.log and auditd log (CERT-In 180-day log retention)
+#   prometheus      node-exporter, cadvisor, postgres-exporter, caddy, collector
+#   sql_query       job-queue depth and oldest-job age from Procrastinate tables
+# Output
+#   otlp_http -> OpenObserve (org "default"). Retention is enforced there
+#   (ZO_COMPACT_DATA_RETENTION_DAYS=400 on object storage; ~30 days hot cache).
+#
+# PHI defence in depth: the application must not log patient data at all. The
+# processors below are a safety net that masks Aadhaar/ABHA numbers, Indian
+# mobile numbers, e-mail addresses and bearer tokens in log bodies and in
+# attributes, and drops attribute keys that usually carry free text.
+#
+# Secrets come from the environment (see deploy/secrets/otel.env.example):
+#   OPENOBSERVE_BASIC_AUTH   base64("<ZO_ROOT_USER_EMAIL>:<password>")
+#   PG_MONITOR_DSN           postgres DSN for the read-only pg_exporter role
+# -----------------------------------------------------------------------------
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  file_storage/queue:
+    directory: /var/lib/otelcol/queue
+    create_directory: true
+    timeout: 10s
+  file_storage/checkpoints:
+    directory: /var/lib/otelcol/checkpoints
+    create_directory: true
+    timeout: 10s
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+  file_log/docker:
+    include:
+      - /var/lib/docker/containers/*/*-json.log
+    start_at: end
+    include_file_path: false
+    storage: file_storage/checkpoints
+    operators:
+      # Docker json-file line: {"log":"...","stream":"stdout","attrs":{...},"time":"..."}
+      # The daemon is configured (deploy/host/files/daemon.json) to add the
+      # compose service name to "attrs".
+      - type: json_parser
+        id: docker_envelope
+        parse_from: body
+        parse_to: attributes
+        timestamp:
+          parse_from: attributes.time
+          layout_type: gotime
+          layout: '2006-01-02T15:04:05.999999999Z07:00'
+      - type: move
+        from: attributes.log
+        to: body
+      - type: move
+        if: 'attributes.attrs != nil and attributes.attrs["com.docker.compose.service"] != nil'
+        from: attributes.attrs["com.docker.compose.service"]
+        to: resource["service.name"]
+      - type: remove
+        if: 'attributes.attrs != nil'
+        field: attributes.attrs
+      - type: remove
+        field: attributes.time
+      # Application logs are JSON (LOG_FORMAT=json); parse them when they are.
+      - type: json_parser
+        id: app_json
+        if: 'body matches "^\\s*\\{"'
+        parse_from: body
+        parse_to: attributes
+        on_error: send_quiet
+      # Keep only the message as the body once the JSON is parsed, so free
+      # text that the parser placed in attributes goes through redaction.
+      - type: move
+        if: 'attributes.message != nil'
+        from: attributes.message
+        to: body
+      - type: move
+        if: 'attributes.msg != nil'
+        from: attributes.msg
+        to: body
+      - type: move
+        if: 'attributes.event != nil'
+        from: attributes.event
+        to: body
+
+  file_log/caddy:
+    include:
+      - /var/log/caddy/access.log
+    start_at: end
+    storage: file_storage/checkpoints
+    resource:
+      service.name: caddy-access
+    operators:
+      - type: json_parser
+        parse_from: body
+        parse_to: attributes
+        on_error: send_quiet
+
+  file_log/host:
+    include:
+      - /var/log/host/auth.log
+      - /var/log/host/audit/audit.log
+    start_at: end
+    storage: file_storage/checkpoints
+    include_file_name: true
+    resource:
+      service.name: host
+
+  prometheus:
+    config:
+      global:
+        scrape_interval: 30s
+        scrape_timeout: 10s
+      scrape_configs:
+        - job_name: node
+          static_configs:
+            - targets: ['node-exporter:9100']
+        - job_name: cadvisor
+          static_configs:
+            - targets: ['cadvisor:8080']
+        - job_name: postgres
+          static_configs:
+            - targets: ['postgres-exporter:9187']
+        - job_name: caddy
+          static_configs:
+            - targets: ['caddy:2020']
+        - job_name: otelcol
+          static_configs:
+            - targets: ['127.0.0.1:8888']
+
+  # Queue health. Only metadata columns are read (no job args); the role has
+  # column-level SELECT granted by deploy/deploy.sh after each migration.
+  sql_query:
+    driver: postgres
+    datasource: ${env:PG_MONITOR_DSN}
+    collection_interval: 60s
+    queries:
+      - sql: >-
+          SELECT queue_name, status::text AS status, count(*) AS jobs
+          FROM procrastinate_jobs
+          WHERE status IN ('todo', 'doing')
+          GROUP BY queue_name, status
+        metrics:
+          - metric_name: docmate.queue.jobs
+            value_column: jobs
+            attribute_columns: [queue_name, status]
+            value_type: int
+            data_type: gauge
+      - sql: >-
+          SELECT j.queue_name,
+                 COALESCE(EXTRACT(EPOCH FROM now() - min(e.at)), 0)::float8 AS age_seconds
+          FROM procrastinate_jobs j
+          JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'deferred'
+          WHERE j.status = 'todo' AND (j.scheduled_at IS NULL OR j.scheduled_at <= now())
+          GROUP BY j.queue_name
+        metrics:
+          - metric_name: docmate.queue.oldest_job_age_seconds
+            value_column: age_seconds
+            attribute_columns: [queue_name]
+            value_type: double
+            data_type: gauge
+      - sql: >-
+          SELECT j.queue_name, count(*) AS failed
+          FROM procrastinate_jobs j
+          JOIN procrastinate_events e ON e.job_id = j.id AND e.type = 'failed'
+          WHERE e.at > now() - interval '1 hour'
+          GROUP BY j.queue_name
+        metrics:
+          - metric_name: docmate.queue.failed_last_hour
+            value_column: failed
+            attribute_columns: [queue_name]
+            value_type: int
+            data_type: gauge
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 400
+    spike_limit_mib: 80
+
+  resource/host:
+    attributes:
+      - key: deployment.environment.name
+        value: production
+        action: upsert
+      - key: host.name
+        value: ${env:DOCMATE_HOSTNAME}
+        action: upsert
+
+  # Drop keys that, by convention, hold free text or request payloads.
+  # Applies to spans, logs and datapoints; values of every other key are
+  # scanned for identifier patterns and masked.
+  redaction/phi:
+    allow_all_keys: true
+    blocked_key_patterns:
+      - '(?i).*(password|passwd|secret|token|api[_-]?key|authorization|cookie|otp|totp).*'
+      - '(?i)^(name|full_name|patient_name|dob|date_of_birth|address|phone|mobile|email|aadhaar|abha.*|text|content|transcript|prompt|completion|note|notes)$'
+      - '(?i)^(http\.request\.body.*|db\.query\.parameter\..*|url\.query)$'
+    blocked_values:
+      # ABHA number: 14 digits, usually grouped 2-4-4-4. Listed before
+      # Aadhaar so the longer number is masked whole.
+      - '\b[0-9]{2}-?[0-9]{4}-?[0-9]{4}-?[0-9]{4}\b'
+      # Aadhaar: 12 digits, optionally grouped 4-4-4, first digit 2-9.
+      - '\b[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}\b'
+      # Indian mobile numbers, optional +91 / 0 prefix.
+      - '(?:\+91[ -]?)?\b0?[6-9][0-9]{9}\b'
+      # E-mail addresses.
+      - '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+    redact_all_types: true
+    summary: info
+
+  # Same patterns applied to free-form log bodies, which the redaction
+  # processor does not rewrite when the body is a plain string.
+  transform/phi_body:
+    error_mode: ignore
+    log_statements:
+      - replace_pattern(log.body, "(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+", "$${1}****")
+      - replace_pattern(log.body, "\\b[0-9]{2}-?[0-9]{4}-?[0-9]{4}-?[0-9]{4}\\b", "****")
+      - replace_pattern(log.body, "\\b[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}\\b", "****")
+      - replace_pattern(log.body, "(?:\\+91[ -]?)?\\b0?[6-9][0-9]{9}\\b", "****")
+      - replace_pattern(log.body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "****")
+      # Query strings never belong in logs.
+      - replace_pattern(log.body, "(GET|POST|PUT|PATCH|DELETE) (/[^ ?]*)\\?[^ ]*", "$${1} $${2}")
+
+exporters:
+  otlp_http/openobserve:
+    endpoint: http://openobserve:5080/api/default
+    headers:
+      Authorization: Basic ${env:OPENOBSERVE_BASIC_AUTH}
+      stream-name: default
+    compression: gzip
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      queue_size: 5000
+      batch:
+        flush_timeout: 5s
+
+service:
+  extensions: [health_check, file_storage/queue, file_storage/checkpoints]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/host, redaction/phi]
+      exporters: [otlp_http/openobserve]
+    metrics:
+      receivers: [otlp, prometheus, sql_query]
+      processors: [memory_limiter, resource/host]
+      exporters: [otlp_http/openobserve]
+    logs:
+      receivers: [otlp, file_log/docker, file_log/caddy, file_log/host]
+      processors: [memory_limiter, resource/host, transform/phi_body, redaction/phi]
+      exporters: [otlp_http/openobserve]

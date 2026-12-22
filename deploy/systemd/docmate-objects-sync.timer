@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Nightly offsite copy of document objects
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=15m
+Unit=docmate-objects-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,40 @@
+# /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+# The CrowdSec engine (LAPI) runs in the compose stack and publishes its API
+# on 127.0.0.1:8080 for this host bouncer only. API key: BOUNCER_KEY_firewall
+# from crowdsec.enc.env (provision.sh substitutes it).
+mode: nftables
+update_frequency: 10s
+log_mode: file
+log_dir: /var/log/
+log_level: info
+log_compression: true
+log_max_size: 100
+log_max_backups: 3
+log_max_age: 30
+api_url: http://127.0.0.1:8080/
+api_key: __FIREWALL_BOUNCER_KEY__
+insecure_skip_verify: false
+disable_ipv6: false
+deny_action: DROP
+deny_log: false
+supported_decisions_types:
+  - ban
+nftables:
+  ipv4:
+    enabled: true
+    set-only: false
+    table: crowdsec
+    chain: crowdsec-chain
+    priority: -10
+  ipv6:
+    enabled: true
+    set-only: false
+    table: crowdsec6
+    chain: crowdsec6-chain
+    priority: -10
+# forward covers traffic DNATed to the Caddy container (ports 80/443).
+nftables_hooks:
+  - input
+  - forward
+prometheus:
+  enabled: false

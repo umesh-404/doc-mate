@@ -1,0 +1,45 @@
+## /etc/audit/rules.d/50-docmate.rules
+## Records changes to identity, privilege, SSH, Docker, time and Doc-mate
+## configuration. Shipped to OpenObserve by the OTel collector and kept 400
+## days (CERT-In requires 180 days of logs held in India).
+
+-b 8192
+-f 1
+--backlog_wait_time 60000
+
+## Identity and privilege
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/gshadow -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root-commands
+
+## SSH and Tailscale
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd
+-w /var/lib/tailscale/ -p wa -k tailscale
+
+## Firewall
+-w /etc/nftables.conf -p wa -k firewall
+-w /etc/crowdsec/ -p wa -k firewall
+
+## Docker daemon, socket and binaries
+-w /etc/docker/ -p wa -k docker
+-w /usr/bin/dockerd -p x -k docker
+-w /usr/bin/docker -p x -k docker
+-w /var/run/docker.sock -p rwa -k docker-socket
+
+## Time changes
+-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change
+-w /etc/chrony/ -p wa -k time-change
+-w /etc/localtime -p wa -k time-change
+
+## Doc-mate secrets, keys and deploy configuration
+-w /etc/docmate/ -p rwa -k docmate-keys
+-w /srv/docmate/deploy.env -p wa -k docmate-config
+-w /srv/docmate/state/ -p wa -k docmate-deploy
+
+## Kernel modules
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules

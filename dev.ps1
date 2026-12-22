@@ -1,7 +1,7 @@
 <#
   Doc-mate local dev launcher.
 
-    .\dev.ps1           start Postgres + MinIO, migrate, seed if empty, open backend + frontend windows
+    .\dev.ps1           start Postgres + S3 (SeaweedFS), migrate, seed if empty, open backend + frontend windows
     .\dev.ps1 -Seed     same, but always run the seeders
     .\dev.ps1 -Stop     stop the containers (data volumes are kept)
 
@@ -37,12 +37,12 @@ if ($LASTEXITCODE -ne 0) { Fail 'Docker is not responding. Start Docker Desktop 
 
 # Refuse to start on top of another project's containers; never stop them.
 $owners = docker ps --format '{{.Names}} {{.Ports}}'
-foreach ($port in 5432, 9000, 9001) {
+foreach ($port in 5432, 9000) {
     $clash = $owners | Where-Object { $_ -match ":$port->" -and $_ -notmatch '^docmate-' }
     if ($clash) { Fail "Port $port is already used by: $($clash.Split(' ')[0]). Stop that project first (this script will not touch it)." }
 }
 
-Step 'Starting Postgres + MinIO'
+Step 'Starting Postgres + S3'
 docker compose -f $compose up -d
 if ($LASTEXITCODE -ne 0) { Fail 'docker compose up failed.' }
 
@@ -54,6 +54,13 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
 }
 if (-not $ready) { Fail 'Postgres did not become ready in 30s. Check: docker logs docmate-postgres' }
+
+# The dev database moved from Postgres 16 to 17 under a new volume name; the
+# old volume is left alone. Remove it once you no longer need its data.
+$oldVolume = docker volume ls -q --filter name=^docmate_postgres-data$
+if ($oldVolume) {
+    Write-Host "    note: old Postgres 16 volume '$oldVolume' is unused now (docker volume rm $oldVolume)" -ForegroundColor Yellow
+}
 
 # --- 2. Backend: migrate + seed ----------------------------------------------
 if (-not (Test-Path $python)) { Fail "Backend venv not found at $python" }
@@ -101,5 +108,5 @@ Write-Host ''
 Write-Host 'Doc-mate is starting:' -ForegroundColor Green
 Write-Host '  App       http://localhost:3000   (reception@demo / doctor@demo, password demo1234)'
 Write-Host '  API docs  http://localhost:8000/docs'
-Write-Host '  MinIO     http://localhost:9001   (minioadmin / minioadmin)'
+Write-Host '  S3        http://localhost:9000   (SeaweedFS; keys minioadmin / minioadmin)'
 Write-Host 'Stop with:  .\dev.ps1 -Stop   (then close the two server windows)'

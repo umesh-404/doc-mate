@@ -1,0 +1,459 @@
+{
+  "_comment": [
+    "OpenObserve alert definitions, applied by apply-alerts.sh (API: POST/PUT /api/v2/{org}/alerts).",
+    "Certificate expiry and external availability are checked from the ops VPS by Uptime Kuma (deploy/ops/).",
+    "Metric names: OpenObserve stores OTLP metric names with '.' replaced by '_'."
+  ],
+  "alerts": [
+    {
+      "name": "api-5xx-rate",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "caddy_http_request_duration_seconds_count",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "sum(rate(caddy_http_request_duration_seconds_count{code=~\"5..\"}[5m])) / sum(rate(caddy_http_request_duration_seconds_count[5m]))",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0.02
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "More than 2% of requests through Caddy returned 5xx over 5 minutes. RUNBOOK: 'API errors'."
+    },
+    {
+      "name": "queue-backlog",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "docmate_queue_jobs",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "sum(docmate_queue_jobs{status=\"todo\"})",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 200
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "More than 200 jobs waiting. Worker down or too slow. RUNBOOK: 'Job queue'."
+    },
+    {
+      "name": "queue-oldest-job-age",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_queue_oldest_job_age_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "max(docmate_queue_oldest_job_age_seconds)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 900
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "A job has waited more than 15 minutes. RUNBOOK: 'Job queue'."
+    },
+    {
+      "name": "queue-failures",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "docmate_queue_failed_last_hour",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "sum(docmate_queue_failed_last_hour)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 10
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "More than 10 jobs failed in the last hour (OCR/LLM/storage). RUNBOOK: 'Job queue'."
+    },
+    {
+      "name": "disk-space-low",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "node_filesystem_avail_bytes",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "min(node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs|nsfs\"})",
+        "promql_condition": {
+          "column": "value",
+          "operator": "<",
+          "value": 0.15
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "A filesystem has less than 15% free. WAL archiving stalls and Postgres stops when the data volume fills. RUNBOOK: 'Disk full'."
+    },
+    {
+      "name": "memory-low",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "node_memory_MemAvailable_bytes",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "min(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+        "promql_condition": {
+          "column": "value",
+          "operator": "<",
+          "value": 0.1
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "Less than 10% memory available on the host."
+    },
+    {
+      "name": "container-oom",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "container_oom_events_total",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "sum(increase(container_oom_events_total[15m]))",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0
+        }
+      },
+      "trigger_condition": {
+        "period": 15,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "A container was killed for exceeding its memory limit."
+    },
+    {
+      "name": "backup-stale-local",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_backup_last_success_timestamp_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "time() - max(docmate_backup_last_success_timestamp_seconds{repo=\"1\"})",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 108000
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 30,
+        "frequency_type": "minutes",
+        "silence": 360
+      },
+      "description": "No successful backup to repo1 (local) for 30 hours. RUNBOOK: 'Backups'."
+    },
+    {
+      "name": "backup-stale-offsite",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_backup_last_success_timestamp_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "time() - max(docmate_backup_last_success_timestamp_seconds{repo=\"2\"})",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 108000
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 30,
+        "frequency_type": "minutes",
+        "silence": 360
+      },
+      "description": "No successful backup to repo2 (offsite S3) for 30 hours. RUNBOOK: 'Backups'."
+    },
+    {
+      "name": "pgbackrest-status",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_pgbackrest_status_code",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "max(docmate_pgbackrest_status_code)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 15,
+        "frequency_type": "minutes",
+        "silence": 360
+      },
+      "description": "pgBackRest reports the stanza is not healthy. Run 'backup.sh info'."
+    },
+    {
+      "name": "wal-archive-failing",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "pg_stat_archiver_failed_count",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "sum(increase(pg_stat_archiver_failed_count[15m]))",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0
+        }
+      },
+      "trigger_condition": {
+        "period": 15,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "archive_command failed: WAL is piling up in pg_wal and PITR coverage is shrinking. RUNBOOK: 'WAL archiving'."
+    },
+    {
+      "name": "wal-archive-lag",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "pg_stat_archiver_last_archive_age",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "max(pg_stat_archiver_last_archive_age)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 1800
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "No WAL segment archived for 30 minutes. Expected only when the database is completely idle. RUNBOOK: 'WAL archiving'."
+    },
+    {
+      "name": "objects-sync-stale",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_objects_sync_last_success_timestamp_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "time() - max(docmate_objects_sync_last_success_timestamp_seconds)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 108000
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 30,
+        "frequency_type": "minutes",
+        "silence": 360
+      },
+      "description": "Document bucket not copied offsite for 30 hours. RUNBOOK: 'Backups'."
+    },
+    {
+      "name": "restore-drill-failed",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "docmate_restore_drill_success",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "min(docmate_restore_drill_success)",
+        "promql_condition": {
+          "column": "value",
+          "operator": "<",
+          "value": 1
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 60,
+        "frequency_type": "minutes",
+        "silence": 1440
+      },
+      "description": "The last restore drill failed. Treat backups as unproven until fixed. RUNBOOK: 'Restore drill'."
+    },
+    {
+      "name": "restore-drill-stale",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "docmate_restore_drill_last_success_timestamp_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "time() - max(docmate_restore_drill_last_success_timestamp_seconds)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 3456000
+        }
+      },
+      "trigger_condition": {
+        "period": 60,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 360,
+        "frequency_type": "minutes",
+        "silence": 1440
+      },
+      "description": "No passing restore drill for 40 days."
+    },
+    {
+      "name": "ntp-offset",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "node_timex_offset_seconds",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "max(abs(node_timex_offset_seconds))",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0.1
+        }
+      },
+      "trigger_condition": {
+        "period": 10,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "Clock offset above 100 ms. CERT-In requires clocks synced to NIC/NPL; log timestamps become unreliable. RUNBOOK: 'Time sync'."
+    },
+    {
+      "name": "ntp-unsynced",
+      "severity": "critical",
+      "stream_type": "metrics",
+      "stream_name": "node_timex_sync_status",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "min(node_timex_sync_status)",
+        "promql_condition": {
+          "column": "value",
+          "operator": "<",
+          "value": 1
+        }
+      },
+      "trigger_condition": {
+        "period": 15,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 5,
+        "frequency_type": "minutes",
+        "silence": 60
+      },
+      "description": "Kernel reports the clock as not synchronised. RUNBOOK: 'Time sync'."
+    },
+    {
+      "name": "host-reboot-required",
+      "severity": "warning",
+      "stream_type": "metrics",
+      "stream_name": "docmate_host_reboot_required",
+      "is_real_time": false,
+      "query_condition": {
+        "type": "promql",
+        "promql": "max(docmate_host_reboot_required)",
+        "promql_condition": {
+          "column": "value",
+          "operator": ">",
+          "value": 0
+        }
+      },
+      "trigger_condition": {
+        "period": 30,
+        "operator": ">=",
+        "threshold": 1,
+        "frequency": 60,
+        "frequency_type": "minutes",
+        "silence": 1440
+      },
+      "description": "Security updates need a reboot. Schedule it in the maintenance window."
+    }
+  ]
+}

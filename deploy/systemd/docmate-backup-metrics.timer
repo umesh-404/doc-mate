@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Backup age metrics for alerting
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=1m
+Unit=docmate-backup@metrics.service
+
+[Install]
+WantedBy=timers.target

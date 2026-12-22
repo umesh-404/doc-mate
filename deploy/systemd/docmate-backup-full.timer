@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Weekly full backup (repo1 + repo2)
+
+[Timer]
+OnCalendar=Sun *-*-* 01:30:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=10m
+Unit=docmate-backup@full.service
+
+[Install]
+WantedBy=timers.target

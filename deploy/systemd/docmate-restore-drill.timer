@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Monthly restore drill (first Sunday)
+
+[Timer]
+OnCalendar=Sun *-*-01..07 04:00:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=0
+Unit=docmate-restore-drill.service
+
+[Install]
+WantedBy=timers.target
