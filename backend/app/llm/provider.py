@@ -208,7 +208,8 @@ class ExtractedItem(BaseModel):
 class ExtractionOutput(BaseModel):
     model_config = ConfigDict(extra="ignore")
     transcription: str = Field(default="", max_length=200_000)
-    items: list[dict] = Field(default_factory=list, max_length=200)
+    # Required: a reply without an items list is invalid, not "nothing found".
+    items: list[dict] = Field(max_length=200)
 
 
 def _opt_str(desc: str) -> dict:
