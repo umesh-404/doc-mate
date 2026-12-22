@@ -36,6 +36,8 @@ from app.rag.retrieval import (
 )
 from app.schemas.search import SearchHit, SearchRequest, SearchResponse
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(prefix="/patients", tags=["search"])
 
 
@@ -44,6 +46,7 @@ router = APIRouter(prefix="/patients", tags=["search"])
     response_model=SearchResponse,
     dependencies=[
         Depends(get_current_user),
+        Depends(require_patient_access()),  # platform: facility scope
         Depends(consent_gate(AuditAction.view_patient)),
         Depends(audited(AuditAction.view_patient, resource_type="patient")),
     ],

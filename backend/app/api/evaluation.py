@@ -37,6 +37,8 @@ from app.schemas.evaluation import (
     EvalRead,
 )
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["evaluation"])
 
 
@@ -66,7 +68,7 @@ def evaluate_latest_summary(
 @router.get(
     "/patients/{patient_id}/summary/evaluation",
     response_model=EvalRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def get_latest_evaluation(
     patient_id: uuid.UUID,

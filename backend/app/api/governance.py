@@ -36,6 +36,8 @@ from app.schemas.governance import (
     ConsentRevokeRequest,
 )
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["governance"])
 
 
@@ -105,7 +107,9 @@ def delete_consent(
     return ConsentRead.model_validate(consent)
 
 
-@router.get("/patients/{patient_id}/consent", response_model=ConsentRead | None)
+@router.get("/patients/{patient_id}/consent", response_model=ConsentRead | None,
+    dependencies=[Depends(require_patient_access())],  # platform: facility scope
+)
 def read_consent(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
@@ -126,7 +130,9 @@ def read_consent(
 # ---------------------------------------------------------------------------
 # Audit trail
 # ---------------------------------------------------------------------------
-@router.get("/patients/{patient_id}/audit", response_model=AuditListResponse)
+@router.get("/patients/{patient_id}/audit", response_model=AuditListResponse,
+    dependencies=[Depends(require_patient_access())],  # platform: facility scope
+)
 def read_patient_audit(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],

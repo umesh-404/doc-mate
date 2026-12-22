@@ -23,12 +23,14 @@ from app.db.models import ClinicalItem, ClinicalItemKind, Patient
 from app.db.session import get_db
 from app.safety.interactions import check_allergy_conflicts, check_interactions
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(prefix="/patients", tags=["safety"])
 
 
 @router.get(
     "/{patient_id}/interactions",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def get_interactions(
     patient_id: uuid.UUID,

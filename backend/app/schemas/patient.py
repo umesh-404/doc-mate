@@ -19,15 +19,19 @@ class PatientBase(BaseModel):
     gender: str | None = None
     date_of_birth: date | None = None
     demographics: dict | None = None
+    # Hospital UHID/MRN. Generated from the facility code when omitted.
+    uhid: str | None = None
 
 
 class PatientCreate(PatientBase):
-    pass
+    # Required only when the caller is assigned to more than one facility.
+    facility_id: uuid.UUID | None = None
 
 
 class PatientRead(PatientBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    facility_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime

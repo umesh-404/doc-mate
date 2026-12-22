@@ -33,6 +33,8 @@ from app.fhir.builder import build_patient_bundle
 from app.schemas.coding import CodeOut, ItemCodes
 from app.schemas.fhir import ABHALookup, FHIRBundle
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["interop"])
 
 # Kinds that carry a resolvable medical code in the /codes projection.
@@ -53,6 +55,7 @@ def _load_patient(db: Session, patient_id: uuid.UUID) -> Patient:
     response_model=FHIRBundle,
     dependencies=[
         Depends(get_current_user),
+        Depends(require_patient_access()),  # platform: facility scope
         # Exporting the whole record is the most sensitive read in the API:
         # gate it on consent, then log it as an export_fhir access.
         Depends(consent_gate(AuditAction.export_fhir)),
@@ -125,7 +128,7 @@ def abha_lookup(
 @router.get(
     "/patients/{patient_id}/codes",
     response_model=list[ItemCodes],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def patient_codes(
     patient_id: uuid.UUID,

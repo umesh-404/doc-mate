@@ -34,6 +34,8 @@ from app.schemas.consult import (
     ConsultVerifyRequest,
 )
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["consult"])
 
 
@@ -119,7 +121,7 @@ async def capture_consult(
 @router.get(
     "/patients/{patient_id}/consult",
     response_model=list[ConsultNoteRead],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_patient_access())],  # platform
 )
 def list_consult_notes(
     patient_id: uuid.UUID,
@@ -137,7 +139,10 @@ def list_consult_notes(
 @router.get(
     "/consult/{note_id}",
     response_model=ConsultNoteDetail,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_patient_access(via_model=ConsultNote, via_param="note_id")),  # platform
+    ],
 )
 def get_consult_note(
     note_id: uuid.UUID,
