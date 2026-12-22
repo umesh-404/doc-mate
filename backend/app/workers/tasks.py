@@ -3,7 +3,8 @@
 Queues
 ------
 ``ocr``          document classification + extraction (``ingest_document``)
-``embed``        chunking + embeddings for a document (``embed_document``)
+``embed``        chunking + embeddings for a document (``embed_document``), and
+                 the re-embed job after an embedding model or width change
 ``llm``          patient summaries and queue pre-generation
 ``maintenance``  the periodic stuck-job reaper
 
@@ -41,7 +42,7 @@ from procrastinate.exceptions import AlreadyEnqueued
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Department, Document, DocumentStatus, Patient
+from app.db.models import Chunk, Department, Document, DocumentStatus, Patient
 from app.db.session import get_sessionmaker
 from app.ingestion import pipeline
 from app.workers import settings as wsettings
@@ -54,6 +55,8 @@ EMBED_TASK = "docmate.embed_document"
 SUMMARY_TASK = "docmate.generate_summary"
 PREGEN_TASK = "docmate.pregenerate_department"
 REAPER_TASK = "docmate.reap_stuck_jobs"
+REEMBED_TASK = "docmate.reembed_chunks"
+REEMBED_BATCH = 64
 
 
 def _retry() -> RetryStrategy:
@@ -149,6 +152,43 @@ def run_embed(document_id: uuid.UUID) -> int:
         db.close()
 
 
+def run_reembed(*, all_chunks: bool = False, batch_size: int = REEMBED_BATCH, max_batches: int | None = None) -> int:
+    """(Re-)embed chunks in batches; returns how many were written.
+
+    Default: chunks whose embedding is NULL (after migration 0007 changed the
+    width, or an embedding call that never ran). ``all_chunks`` re-embeds
+    every chunk, for a model change at the same width. Each batch commits on
+    its own, so the job is safe to stop and run again.
+    """
+    from app.llm import service as llm
+
+    db = _new_session()
+    done = 0
+    batches = 0
+    last_id: uuid.UUID | None = None
+    try:
+        while max_batches is None or batches < max_batches:
+            stmt = select(Chunk).order_by(Chunk.id).limit(batch_size)
+            if not all_chunks:
+                stmt = stmt.where(Chunk.embedding.is_(None))
+            if last_id is not None:
+                stmt = stmt.where(Chunk.id > last_id)
+            chunks = list(db.execute(stmt).scalars())
+            if not chunks:
+                break
+            vectors = llm.embed([c.text for c in chunks])
+            for chunk, vector in zip(chunks, vectors, strict=True):
+                chunk.embedding = vector
+            db.commit()
+            done += len(chunks)
+            batches += 1
+            last_id = chunks[-1].id
+            logger.info("re-embedded chunks=%d total=%d", len(chunks), done)
+        return done
+    finally:
+        db.close()
+
+
 def run_summary(patient_id: uuid.UUID, language: str | None = None) -> uuid.UUID | None:
     from app.rag.summary import generate_patient_summary
 
@@ -226,6 +266,11 @@ def run_ingest_dead_letter(document_id: uuid.UUID, exc: BaseException) -> str:
 @queue_app.task(name=EMBED_TASK, queue="embed", retry=_retry())
 def embed_document_task(document_id: str) -> int:
     return run_embed(uuid.UUID(document_id))
+
+
+@queue_app.task(name=REEMBED_TASK, queue="embed", retry=_retry(), queueing_lock="reembed")
+def reembed_chunks_task(all_chunks: bool = False) -> int:
+    return run_reembed(all_chunks=all_chunks)
 
 
 @queue_app.task(name=SUMMARY_TASK, queue="llm", retry=_retry())
@@ -422,3 +467,11 @@ def enqueue_pregeneration(db: Session, department_id: uuid.UUID, day: date | Non
         department_id=str(department_id),
         day=day.isoformat() if day else None,
     )
+
+
+def enqueue_reembed(db: Session, *, all_chunks: bool = False) -> int | None:
+    """Queue the re-embed job (eager mode runs it after commit)."""
+    if wsettings.queue_mode() == "eager":
+        _eager_after_commit(db, lambda: run_reembed(all_chunks=all_chunks))
+        return None
+    return _defer(db, reembed_chunks_task, lock="reembed", queueing_lock="reembed", all_chunks=all_chunks)

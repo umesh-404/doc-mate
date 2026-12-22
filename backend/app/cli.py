@@ -11,6 +11,10 @@ sign-in, and admins must enrol TOTP before they can do anything else.
 
 ``verify-audit`` recomputes the audit hash chain and exits non-zero if it is
 broken (suitable for a cron/monitoring check).
+
+``reembed`` queues the job that fills chunk embeddings left empty by a change
+of EMBEDDING_DIM (migration 0007) or embedding model (``--all``).
+``--inline`` runs it in this process instead.
 """
 
 from __future__ import annotations
@@ -112,6 +116,24 @@ def verify_audit() -> int:
     return 0 if result["ok"] else 1
 
 
+def reembed(all_chunks: bool, inline: bool) -> int:
+    from app.core.config import assert_safe_for_environment
+    from app.workers import tasks
+
+    assert_safe_for_environment()
+    if inline:
+        print(json.dumps({"reembedded": tasks.run_reembed(all_chunks=all_chunks)}))
+        return 0
+    session = get_sessionmaker()()
+    try:
+        job_id = tasks.enqueue_reembed(session, all_chunks=all_chunks)
+        session.commit()
+    finally:
+        session.close()
+    print(json.dumps({"queued": True, "job_id": job_id}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -119,11 +141,16 @@ def main(argv: list[str] | None = None) -> int:
     ca.add_argument("--email", required=True)
     ca.add_argument("--name", required=True)
     sub.add_parser("verify-audit", help="verify the audit-log hash chain")
+    re = sub.add_parser("reembed", help="re-embed chunks with empty (or, with --all, every) embedding")
+    re.add_argument("--all", action="store_true", dest="all_chunks")
+    re.add_argument("--inline", action="store_true", help="run now instead of queueing")
     args = parser.parse_args(argv)
     if args.command == "create-admin":
         return create_admin(args.email, args.name)
     if args.command == "verify-audit":
         return verify_audit()
+    if args.command == "reembed":
+        return reembed(args.all_chunks, args.inline)
     return 2
 
 
