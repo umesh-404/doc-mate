@@ -75,7 +75,22 @@ def test_upload_runs_ingestion_after_commit(client, db, ctx):
     assert _count(db, Chunk) > 0
 
 
-def test_reingestion_is_idempotent_and_keeps_review_state(client, db, ctx):
+def _fixed_extraction(*_a, **_k):
+    # Two distinct items every time: the seeded stub can de-duplicate a
+    # prescription down to one item, which this test cannot use.
+    return {
+        "extracted_text": "Metformin 500 mg BD. Amlodipine 5 mg OD.",
+        "items": [
+            {"kind": "medication", "label": "Metformin", "value": "500 mg BD", "unit": None,
+             "date": "2026-01-10", "confidence": 0.95, "data": {"stub": True}},
+            {"kind": "medication", "label": "Amlodipine", "value": "5 mg OD", "unit": None,
+             "date": "2026-01-10", "confidence": 0.95, "data": {"stub": True}},
+        ],
+    }
+
+
+def test_reingestion_is_idempotent_and_keeps_review_state(client, db, ctx, monkeypatch):
+    monkeypatch.setattr(pipeline.llm, "extract_document", _fixed_extraction)
     doc = _upload(client, ctx["patient"])
     before = _items(db, doc["id"])
     chunks_before = _count(db, Chunk)

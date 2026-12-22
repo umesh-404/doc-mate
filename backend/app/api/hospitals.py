@@ -17,9 +17,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.scoping import PatientScope, get_patient_scope
-from app.core.security import get_current_user, require_action, require_role
-from app.db.models import Department, Facility, StaffAssignment, User, UserRole
+from app.core.security import get_current_user, require_action
+from app.db.models import AuditAction, Department, Facility, StaffAssignment, User
 from app.db.session import get_db
+from app.governance.audit import audited
 from app.opd.errors import api_error
 from app.opd.patients import find_duplicates, normalize_phone
 from app.schemas.hospital import (
@@ -69,7 +70,7 @@ def _facility_or_404(db: Session, facility_id: uuid.UUID, scope: PatientScope) -
     "/facilities",
     response_model=FacilityRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[require_action("facility.manage")],
 )
 def create_facility(payload: FacilityCreate, db: Annotated[Session, Depends(get_db)]) -> Facility:
     _validate_timezone(payload.timezone)
@@ -109,7 +110,7 @@ def get_facility(
 @router.patch(
     "/facilities/{facility_id}",
     response_model=FacilityRead,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[require_action("facility.manage")],
 )
 def update_facility(
     facility_id: uuid.UUID,
@@ -140,7 +141,7 @@ def update_facility(
     "/facilities/{facility_id}/departments",
     response_model=DepartmentRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[require_action("facility.manage")],
 )
 def create_department(
     facility_id: uuid.UUID,
@@ -182,7 +183,7 @@ def list_departments(
 @router.patch(
     "/departments/{department_id}",
     response_model=DepartmentRead,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[require_action("facility.manage")],
 )
 def update_department(
     department_id: uuid.UUID,
@@ -206,7 +207,11 @@ def update_department(
     "/staff-assignments",
     response_model=StaffAssignmentRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[
+        require_action("staff.manage"),
+        # Granting facility access (including admin self-assignment) is audited.
+        audited(AuditAction.user_role_change, resource_type="staff_assignment"),
+    ],
 )
 def create_assignment(
     payload: StaffAssignmentCreate,
@@ -266,7 +271,11 @@ def list_assignments(
 @router.delete(
     "/staff-assignments/{assignment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_role(ADMIN))],
+    dependencies=[
+        require_action("staff.manage"),
+        # Granting facility access (including admin self-assignment) is audited.
+        audited(AuditAction.user_role_change, resource_type="staff_assignment"),
+    ],
 )
 def deactivate_assignment(assignment_id: uuid.UUID, db: Annotated[Session, Depends(get_db)]) -> None:
     row = db.get(StaffAssignment, assignment_id)
@@ -282,7 +291,11 @@ def deactivate_assignment(assignment_id: uuid.UUID, db: Annotated[Session, Depen
 @router.post(
     "/patients/duplicate-check",
     response_model=DuplicateCheckResponse,
-    dependencies=[Depends(require_role(UserRole.reception, ADMIN))],
+    dependencies=[
+        require_action("patient.duplicate_check"),
+        # Returns candidate names and dates of birth; audited.
+        audited(AuditAction.list_patients, resource_type="duplicate_check"),
+    ],
 )
 def duplicate_check(
     payload: DuplicateCheckRequest,

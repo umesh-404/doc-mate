@@ -13,17 +13,16 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.scoping import PatientScope, check_patient_access, get_patient_scope
-from app.core.security import require_role
+from app.core.security import require_action
 from app.db.models import (
     AuditAction,
     ClinicalItem,
     Document,
     DocumentStatus,
     Patient,
-    UserRole,
 )
 from app.db.session import get_db
-from app.governance.audit import record_access
+from app.governance.audit import audited, record_access
 from app.opd.errors import api_error
 from app.opd.queue import department_in_scope, display_board, list_department_queue
 from app.opd.review import edit_item, reject_item, reset_item
@@ -43,11 +42,8 @@ from app.workers.tasks import enqueue_ingestion
 
 router = APIRouter(tags=["queue"])
 
-STAFF = (UserRole.reception, UserRole.doctor, "admin")
-FRONT_DESK = (UserRole.reception, "admin")
 # Item review changes clinical content: the same roles as document.verify.
 # Admin is not a clinical role (docs/api/auth-admin.md).
-REVIEWERS = (UserRole.reception, UserRole.doctor)
 
 
 # ---------------------------------------------------------------------------
@@ -56,7 +52,12 @@ REVIEWERS = (UserRole.reception, UserRole.doctor)
 @router.get(
     "/departments/{department_id}/queue",
     response_model=QueuePageRead,
-    dependencies=[Depends(require_role(*STAFF))],
+    dependencies=[
+        require_action("queue.read"),
+        # Rows carry patient names; admin can reach this route (front-desk
+        # exception), so every read is audited.
+        audited(AuditAction.list_patients, resource_type="queue", resource_param="department_id"),
+    ],
 )
 def department_queue(
     department_id: uuid.UUID,
@@ -94,7 +95,7 @@ def department_queue(
 @router.get(
     "/departments/{department_id}/queue/display",
     response_model=DisplayBoard,
-    dependencies=[Depends(require_role(*STAFF))],
+    dependencies=[require_action("queue.read")],
 )
 def department_display(
     department_id: uuid.UUID,
@@ -135,7 +136,7 @@ def _document_in_scope(db: Session, scope: PatientScope, document_id: uuid.UUID)
 @router.get(
     "/documents/{document_id}/processing",
     response_model=ProcessingStatus,
-    dependencies=[Depends(require_role(*STAFF))],
+    dependencies=[require_action("document.processing")],
 )
 def document_processing(
     document_id: uuid.UUID,
@@ -148,7 +149,7 @@ def document_processing(
 @router.get(
     "/jobs/documents",
     response_model=ProcessingList,
-    dependencies=[Depends(require_role(*FRONT_DESK))],
+    dependencies=[require_action("jobs.read")],
 )
 def list_document_jobs(
     db: Annotated[Session, Depends(get_db)],
@@ -184,7 +185,7 @@ def list_document_jobs(
     "/documents/{document_id}/reprocess",
     response_model=ProcessingStatus,
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(require_role(*FRONT_DESK))],
+    dependencies=[require_action("document.reprocess")],
 )
 def reprocess_document(
     document_id: uuid.UUID,
@@ -239,7 +240,7 @@ def _audit_item(db: Session, scope: PatientScope, item: ClinicalItem, kind: str)
 @router.patch(
     "/clinical-items/{item_id}",
     response_model=ClinicalItemRead,
-    dependencies=[Depends(require_role(*REVIEWERS))],
+    dependencies=[require_action("clinical_item.review")],
 )
 def edit_clinical_item(
     item_id: uuid.UUID,
@@ -263,7 +264,7 @@ def edit_clinical_item(
 @router.post(
     "/clinical-items/{item_id}/reject",
     response_model=ClinicalItemRead,
-    dependencies=[Depends(require_role(*REVIEWERS))],
+    dependencies=[require_action("clinical_item.review")],
 )
 def reject_clinical_item(
     item_id: uuid.UUID,
@@ -283,7 +284,7 @@ def reject_clinical_item(
 @router.post(
     "/clinical-items/{item_id}/reset",
     response_model=ClinicalItemRead,
-    dependencies=[Depends(require_role(*REVIEWERS))],
+    dependencies=[require_action("clinical_item.review")],
 )
 def reset_clinical_item(
     item_id: uuid.UUID,

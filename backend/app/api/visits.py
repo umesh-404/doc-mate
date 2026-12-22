@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.scoping import PatientScope, check_patient_access, get_patient_scope
-from app.core.security import require_role
+from app.core.security import require_action
 from app.db.models import (
     AuditAction,
     Department,
@@ -28,7 +28,6 @@ from app.db.models import (
     Patient,
     StaffAssignment,
     TokenCounter,
-    UserRole,
     Visit,
 )
 from app.db.session import get_db
@@ -58,8 +57,6 @@ from app.workers.tasks import enqueue_pregeneration
 
 router = APIRouter(tags=["visits"])
 
-STAFF = (UserRole.reception, UserRole.doctor, "admin")
-FRONT_DESK = (UserRole.reception, "admin")
 
 MAX_IMPORT_BYTES = 1_000_000
 MAX_IMPORT_ROWS = 2000
@@ -88,7 +85,7 @@ def _commit_or_conflict(db: Session) -> None:
     "/visits",
     response_model=VisitRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(*FRONT_DESK))],
+    dependencies=[require_action("visit.create")],
 )
 def register_visit(
     payload: VisitCreate,
@@ -131,7 +128,7 @@ def _worklist_item(visit: Visit) -> WorklistItem:
     "/visits/worklist",
     response_model=list[WorklistItem],
     dependencies=[
-        Depends(require_role(UserRole.doctor, "admin")),
+        require_action("visit.worklist"),
         # The rows carry patient names, so each read is audited (no single
         # patient: the row names the worklist as the resource).
         audited(AuditAction.list_patients, resource_type="worklist"),
@@ -189,7 +186,10 @@ def my_worklist(
     return [_worklist_item(v) for v in db.execute(stmt).scalars()]
 
 
-@router.get("/visits/{visit_id}", response_model=VisitRead, dependencies=[Depends(require_role(*STAFF))])
+@router.get("/visits/{visit_id}", response_model=VisitRead, dependencies=[
+        require_action("visit.read"),
+        audited(AuditAction.view_patient, resource_type="visit", resource_param="visit_id"),
+    ])
 def get_visit(
     visit_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
@@ -198,7 +198,7 @@ def get_visit(
     return _visit_in_scope(db, scope, visit_id)
 
 
-@router.post("/visits/{visit_id}/status", response_model=VisitRead, dependencies=[Depends(require_role(*STAFF))])
+@router.post("/visits/{visit_id}/status", response_model=VisitRead, dependencies=[require_action("visit.update")])
 def change_status(
     visit_id: uuid.UUID,
     payload: VisitTransition,
@@ -215,7 +215,7 @@ def change_status(
     return visit
 
 
-@router.post("/visits/{visit_id}/priority", response_model=VisitRead, dependencies=[Depends(require_role(*STAFF))])
+@router.post("/visits/{visit_id}/priority", response_model=VisitRead, dependencies=[require_action("visit.update")])
 def set_priority(
     visit_id: uuid.UUID,
     payload: VisitPriority,
@@ -234,7 +234,7 @@ def set_priority(
     return visit
 
 
-@router.post("/visits/{visit_id}/assign", response_model=VisitRead, dependencies=[Depends(require_role(*STAFF))])
+@router.post("/visits/{visit_id}/assign", response_model=VisitRead, dependencies=[require_action("visit.update")])
 def assign_doctor(
     visit_id: uuid.UUID,
     payload: VisitAssign,
@@ -260,7 +260,7 @@ def assign_doctor(
 @router.post(
     "/departments/{department_id}/visits/import",
     response_model=ImportResult,
-    dependencies=[Depends(require_role(*FRONT_DESK))],
+    dependencies=[require_action("visit.import")],
 )
 async def import_visits(
     department_id: uuid.UUID,

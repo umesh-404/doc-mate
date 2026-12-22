@@ -100,8 +100,9 @@ Controls checked and found sound (with tests where cheap):
 
    **Decision (owner): allow and document.** The exception is written into
    the role matrix in `docs/api/auth-admin.md` ("Documented exception: OPD
-   front-desk operations"). Follow-up: audit rows for queue, duplicate-check
-   and visit reads, and admin self-assignment, so this access is traceable.
+   front-desk operations"). Queue, worklist, duplicate-check and visit reads,
+   and every staff assignment including admin self-assignment, are now audited
+   (`test_admin_front_desk_access_is_audited`).
 2. **Hospital routes use `require_role`, not `require_action`.** These are
    `hospitals`, `visits` and `queue`. The matrix test accepts both, but these
    roles are not in POLICY or the matrix table.

@@ -193,6 +193,19 @@ defined in `app/core/authz.py`:
 | `facility.read`         | ✓ | ✓ | ✓ | `GET /facilities`, `GET /facilities/{id}`, `GET /facilities/{id}/departments`. Non-admins see only facilities they are assigned to. |
 | `staff.read`            | ✓ | ✓ | ✓ | `GET /staff-assignments`. Non-admins see only their own assignments. |
 | `display.manage`        |   |   | ✓ | `POST`/`GET /departments/{id}/display-tokens`, `DELETE /display-tokens/{id}`. Issue and revoke waiting-room screen tokens. |
+| `queue.read`            | ✓ | ✓ | ✓ | `GET /departments/{id}/queue`, `GET /departments/{id}/queue/display`. Rows carry patient names; each read is audited (`list_patients`, `resource_type=queue`). Admin: front-desk exception. |
+| `visit.create`          | ✓ |   | ✓ | `POST /visits`. Issue a token. Admin: front-desk exception. |
+| `visit.read`            | ✓ | ✓ | ✓ | `GET /visits/{id}`. Audited (`view_patient`, `resource_type=visit`). |
+| `visit.update`          | ✓ | ✓ | ✓ | `POST /visits/{id}/status`, `/priority`, `/assign`. |
+| `visit.import`          | ✓ |   | ✓ | `POST /departments/{id}/visits/import`. CSV token import. |
+| `visit.worklist`        |   | ✓ | ✓ | `GET /visits/worklist`. Audited (`list_patients`, `resource_type=worklist`). |
+| `patient.duplicate_check` | ✓ |   | ✓ | `POST /patients/duplicate-check`. Returns candidate names and DOB; audited (`list_patients`, `resource_type=duplicate_check`). |
+| `document.processing`   | ✓ | ✓ | ✓ | `GET /documents/{id}/processing`. Job status only, no clinical content. |
+| `document.reprocess`    | ✓ |   | ✓ | `POST /documents/{id}/reprocess`. |
+| `jobs.read`             | ✓ |   | ✓ | `GET /jobs/documents`. Processing queue health. |
+| `clinical_item.review`  | ✓ | ✓ |   | `PATCH /clinical-items/{id}`, `POST .../reject`, `POST .../reset`. Audited in the same transaction. |
+| `facility.manage`       |   |   | ✓ | `POST`/`PATCH /facilities*`, `POST /facilities/{id}/departments`, `PATCH /departments/{id}`. |
+| `staff.manage`          |   |   | ✓ | `POST /staff-assignments`, `DELETE /staff-assignments/{id}`. Audited (`user_role_change`, `resource_type=staff_assignment`), including admin self-assignment. |
 | `users.list`            |   |   | ✓ | `GET /users` (legacy listing). |
 | `admin.users`           |   |   | ✓ | `/admin/users*`. Account management. |
 

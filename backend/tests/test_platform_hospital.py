@@ -270,3 +270,36 @@ def test_deactivated_assignment_removes_access(client, db, actor):
     assert client.delete(f"/staff-assignments/{rows[0]['id']}").status_code == 204
     actor.user = rec_a
     assert client.get(f"/patients/{pa['id']}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Admin front-desk exception: access is allowed but always audited
+# ---------------------------------------------------------------------------
+def test_admin_front_desk_access_is_audited(client, db, actor):
+    from sqlalchemy import select
+
+    from app.db.models import AuditLog
+
+    a, _b, _rec_a, _rec_b = _setup(db)
+    dept = make_department(db, a, "GEN", "General OPD")
+    base = make_user(db, "doctor")
+    admin = FakeAdmin(base)
+    actor.user = admin
+
+    # The admin grants itself access to facility A: audited.
+    r = client.post(
+        "/staff-assignments",
+        json={"user_id": str(base.id), "facility_id": str(a.id), "role_context": "admin"},
+    )
+    assert r.status_code == 201, r.text
+
+    assert client.get(f"/departments/{dept.id}/queue").status_code == 200
+    r = client.post("/patients/duplicate-check", json={"full_name": "Meena Rao", "facility_id": str(a.id)})
+    assert r.status_code == 200, r.text
+
+    db.expire_all()
+    rows = db.execute(select(AuditLog).where(AuditLog.actor_user_id == base.id)).scalars().all()
+    kinds = {(str(getattr(r.action, "value", r.action)), r.resource_type) for r in rows}
+    assert ("user_role_change", "staff_assignment") in kinds
+    assert ("list_patients", "queue") in kinds
+    assert ("list_patients", "duplicate_check") in kinds

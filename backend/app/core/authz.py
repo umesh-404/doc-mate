@@ -77,6 +77,21 @@ POLICY: dict[str, frozenset[str]] = {
     "facility.read": frozenset({R, D, A}),
     "staff.read": frozenset({R, D, A}),
     "display.manage": frozenset({A}),
+    # OPD platform. Admin keeps front-desk access by the owner's decision
+    # (docs/api/auth-admin.md, "Documented exception"); never clinical content.
+    "queue.read": frozenset({R, D, A}),
+    "visit.create": frozenset({R, A}),
+    "visit.read": frozenset({R, D, A}),
+    "visit.update": frozenset({R, D, A}),
+    "visit.import": frozenset({R, A}),
+    "visit.worklist": frozenset({D, A}),
+    "patient.duplicate_check": frozenset({R, A}),
+    "document.processing": frozenset({R, D, A}),
+    "document.reprocess": frozenset({R, A}),
+    "jobs.read": frozenset({R, A}),
+    "clinical_item.review": frozenset({R, D}),
+    "facility.manage": frozenset({A}),
+    "staff.manage": frozenset({A}),
     # Accounts
     "users.list": frozenset({A}),
     "admin.users": frozenset({A}),
