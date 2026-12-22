@@ -94,6 +94,15 @@ export function Sparkline({ series, width = 120, height = 32 }: { series: LabSer
 /* Flag glyph and delta                                                */
 /* ------------------------------------------------------------------ */
 
+/** Says where the reference range came from; a typical range is never passed off as the lab's. */
+export function RangeSource({ range }: { range: LabSeries["range"] }) {
+  const { m } = useI18n();
+  if (!range) return <span>{m.labs.noRange}</span>;
+  return (
+    <span data-range-source={range.source}>{range.source === "report" ? m.labs.refReport : m.labs.refTypical}</span>
+  );
+}
+
 export function FlagGlyph({ flag }: { flag: LabPoint["flag"] }) {
   const { m } = useI18n();
   if (!flag) return null;
@@ -103,7 +112,7 @@ export function FlagGlyph({ flag }: { flag: LabPoint["flag"] }) {
       className="inline-flex h-5 min-w-5 items-center justify-center rounded-[3px] border border-warning/50 bg-warning-surface px-1 font-mono text-micro font-semibold text-warning"
     >
       <span aria-hidden>{flag}</span>
-      <span className="sr-only">{flag === "H" ? m.labs.high : m.labs.low}</span>
+      <span className="sr-only">{flag === "H" ? m.labs.high : flag === "L" ? m.labs.low : m.labs.abnormal}</span>
     </span>
   );
 }
@@ -178,11 +187,12 @@ export function LabTile({
       <Sparkline series={series} />
       <span className="text-micro text-ink-3">
         {range ? t(m.labs.ref, { range }) : m.labs.noRange}
+        {series.range?.source === "typical" ? <span className="block">{m.labs.typicalShort}</span> : null}
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="tabular text-micro text-ink-3">{formatDate(latest.date, tag)}</span>
         {!latest.verified ? <span className="text-micro text-pencil">· {m.snapshot.notVerified}</span> : null}
-        <CitationChip citation={citationFor(latest.documentId)} quote={`${series.label} ${latest.value}`} className="max-w-full" />
+        <CitationChip citation={{ ...citationFor(latest.documentId), page: latest.page, bbox: latest.bbox }} quote={`${series.label} ${latest.value}`} className="max-w-full" />
       </span>
     </div>
   );
@@ -224,6 +234,15 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
   const range = series.range;
   const bandTop = range?.high !== undefined ? y(range.high) : 0;
   const bandBottom = range?.low !== undefined ? y(range.low) : h;
+  // The band's two-line label and the last value's label share the right
+  // margin; move the band label clear of the value when they would overlap.
+  const lastPt = pts[pts.length - 1];
+  const bandMid = (bandTop + bandBottom) / 2;
+  const lastY = lastPt ? y(lastPt.value) : null;
+  const refLabelY =
+    lastY !== null && Math.abs(lastY - bandMid) < 26
+      ? Math.min(h - 14, Math.max(14, lastY + (lastY <= bandMid ? 30 : -30)))
+      : bandMid;
   const rangeText = formatRange(range, series.unit, tag);
   const activePoint = active !== null ? pts[active] : null;
 
@@ -275,10 +294,10 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
               {range ? (
                 <>
                   <rect data-ref-band x={0} y={bandTop} width={w} height={Math.max(0, bandBottom - bandTop)} fill="var(--ref-band)" />
-                  <text x={w + 8} y={(bandTop + bandBottom) / 2} dy="-0.2em" className="fill-ink-2 text-[11px]">
+                  <text x={w + 8} y={refLabelY} dy="-0.2em" className="fill-ink-2 text-[11px]">
                     {t(m.labs.ref, { range: "" }).trim()}
                   </text>
-                  <text x={w + 8} y={(bandTop + bandBottom) / 2} dy="1.1em" className="fill-ink-2 font-mono text-[11px]">
+                  <text x={w + 8} y={refLabelY} dy="1.1em" className="fill-ink-2 font-mono text-[11px]">
                     {rangeText}
                   </text>
                 </>
@@ -352,7 +371,7 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
             }}
           >
             <span className="block font-mono text-dense font-semibold text-ink">
-              {formatNumber(activePoint.value, tag)} {series.unit} {activePoint.flag ? `(${activePoint.flag === "H" ? m.labs.high : m.labs.low})` : ""}
+              {formatNumber(activePoint.value, tag)} {series.unit} {activePoint.flag ? `(${activePoint.flag === "H" ? m.labs.high : activePoint.flag === "L" ? m.labs.low : m.labs.abnormal})` : ""}
             </span>
             <span className="block text-ink-2">
               {formatDate(activePoint.date, tag)}
@@ -362,7 +381,7 @@ export function LabChart({ series, height = 220 }: { series: LabSeries; height?:
         ) : null}
       </div>
       <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-micro text-ink-3">
-        <span>{range ? m.labs.refTypical : m.labs.noRange}</span>
+        <RangeSource range={range} />
         {pts.some((p) => !p.verified) ? (
           <span className="inline-flex items-center gap-1">
             <svg aria-hidden width="10" height="10" viewBox="0 0 10 10">
@@ -422,7 +441,7 @@ export function LabTable({
                 {!p.verified ? <span className="ml-2 text-micro text-pencil">{m.snapshot.notVerified}</span> : null}
               </td>
               <td className="h-row px-3">
-                <CitationChip citation={citationFor(p.documentId)} quote={`${series.label} ${p.value}`} />
+                <CitationChip citation={{ ...citationFor(p.documentId), page: p.page, bbox: p.bbox }} quote={`${series.label} ${p.value}`} />
               </td>
             </tr>
           ))}

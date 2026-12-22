@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DateField, NumberField } from "@/components/ui/AriaFields";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,8 @@ import { locales, nativeLabels, type Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/client";
 import { useCreatePatient } from "@/lib/queries";
 import { useToast } from "@/components/ui/Toast";
+import { useWorkContext } from "@/lib/work-context";
+import { DuplicatePanel, useDuplicateCheck } from "./DuplicateCheck";
 import { Page, PageHeader } from "./PageHeader";
 
 type FieldKey = "name" | "sex" | "age" | "phone" | "abha";
@@ -52,10 +54,12 @@ function todayIso(): string {
 export function RegisterForm() {
   const { m, p, t, locale } = useI18n();
   const router = useRouter();
+  const params = useSearchParams();
   const { notify } = useToast();
   const create = useCreatePatient();
+  const { current } = useWorkContext();
   const [v, setV] = useState<RegisterValues>({
-    name: "",
+    name: params.get("name") ?? "",
     sex: null,
     ageMode: "age",
     age: null,
@@ -83,6 +87,10 @@ export function RegisterForm() {
   };
   const ids: Record<FieldKey, string> = { name: "reg-name", sex: "reg-sex", age: "reg-age", phone: "reg-phone", abha: "reg-abha" };
   const errorKeys = (Object.keys(errors) as FieldKey[]).filter((k) => errors[k]);
+  const dup = useDuplicateCheck(v, current?.facility.id);
+  const [differentPerson, setDifferentPerson] = useState(false);
+  const blocking = (dup.data?.candidates ?? []).some((c) => c.match !== "possible");
+  const dupUnresolved = blocking && !differentPerson;
 
   useEffect(() => {
     if (attempt > 0) summaryRef.current?.focus();
@@ -95,6 +103,10 @@ export function RegisterForm() {
       setAttempt((a) => a + 1);
       return;
     }
+    if (dupUnresolved) {
+      document.getElementById("dup-panel")?.focus();
+      return;
+    }
     const body: NewPatient = {
       full_name: v.name.trim(),
       sex: v.sex ?? undefined,
@@ -102,6 +114,7 @@ export function RegisterForm() {
       phone: v.phone.replace(/\D/g, "") || undefined,
       abha_id: v.abha.replace(/\D/g, "") || undefined,
       ...(v.ageMode === "age" ? { age: v.age ?? undefined } : { date_of_birth: v.dob ?? undefined }),
+      ...(current ? { facility_id: current.facility.id } : {}),
     };
     try {
       const res = await create.mutateAsync(body);
@@ -228,6 +241,15 @@ export function RegisterForm() {
             />
           </Field>
         </fieldset>
+
+        {dup.data && (dup.data.candidates.length > 0 || dup.data.abha_registered_elsewhere) ? (
+          <DuplicatePanel
+            result={dup.data}
+            differentPerson={differentPerson}
+            onDifferentPerson={setDifferentPerson}
+            showRequired={submitted && dupUnresolved}
+          />
+        ) : null}
 
         <div className="flex flex-wrap gap-3 border-t border-line pt-5">
           <Button type="submit" variant="primary" busy={create.isPending}>

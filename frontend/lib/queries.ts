@@ -13,6 +13,7 @@ import * as docs from "@/lib/api/documents";
 import * as patients from "@/lib/api/patients";
 import * as platform from "@/lib/api/platform";
 import * as summary from "@/lib/api/summary";
+import type { RejectReason } from "@/lib/api/documents";
 import type {
   ClinicalItem,
   DocumentDetail,
@@ -25,7 +26,7 @@ import { IN_FLIGHT_STATUSES } from "@/lib/api/types";
 import { enqueueCreatePatient, enqueueUpload, enqueueVerify } from "@/lib/offline/outbox";
 
 export const qk = {
-  patients: (page: number) => ["patients", page] as const,
+  patients: (page: number, q: string) => ["patients", page, q] as const,
   patient: (id: string) => ["patient", id] as const,
   documents: (patientId: string) => ["documents", patientId] as const,
   document: (id: string) => ["document", id] as const,
@@ -34,9 +35,16 @@ export const qk = {
   translated: (patientId: string, lang: string) => ["summary", patientId, "translated", lang] as const,
   plain: (patientId: string, lang: string) => ["summary", patientId, "plain", lang] as const,
   interactions: (patientId: string) => ["interactions", patientId] as const,
-  queue: (date: string, mine: boolean) => ["queue", date, mine] as const,
+  queue: (departmentId: string, date: string) => ["queue", departmentId, date] as const,
+  worklist: (date: string) => ["worklist", date] as const,
+  processing: (documentId: string) => ["processing", documentId] as const,
+  facilities: ["facilities"] as const,
+  departments: (facilityId: string, all: boolean) => ["departments", facilityId, all] as const,
+  assignments: (userId: string | null) => ["assignments", userId ?? "mine"] as const,
   audit: ["audit"] as const,
+  auditVerify: ["audit-verify"] as const,
   users: ["users"] as const,
+  feedbackStats: (since: string) => ["feedback-stats", since] as const,
 };
 
 /** A write the server has not seen yet is never shown as saved. */
@@ -62,10 +70,10 @@ async function writeOrQueue<T>(
 
 /* ---- patients ---- */
 
-export function usePatients(page: number) {
+export function usePatients(page: number, q = "") {
   return useQuery({
-    queryKey: qk.patients(page),
-    queryFn: () => patients.listPatients(page),
+    queryKey: qk.patients(page, q),
+    queryFn: () => patients.listPatients(page, q),
     placeholderData: (prev) => prev,
   });
 }
@@ -116,15 +124,15 @@ export function useDocument(id: string | null) {
 
 /**
  * All clinical items for a patient, gathered from each readable document.
- * PENDING BACKEND: a single `GET /patients/{id}/observations` would replace
- * this fan-out; until then it is bounded to the 30 most recent documents.
+ * Used for the allergy chip and the verification counts; lab trends come
+ * from `useObservations` instead. Bounded to the 30 most recent documents.
  */
 export function usePatientItems(patientId: string, documents: DocumentRead[] | undefined) {
   const readable = (documents ?? [])
     .filter((d) => d.status === "extracted" || d.status === "verified")
     .slice(0, 30);
   return useQuery({
-    queryKey: [...qk.observations(patientId), readable.map((d) => `${d.id}:${d.status}`).join(",")],
+    queryKey: ["items", patientId, readable.map((d) => `${d.id}:${d.status}`).join(",")],
     queryFn: async () => {
       const details = await Promise.all(readable.map((d) => docs.getDocument(d.id)));
       return details.flatMap((d) => d.items) as ClinicalItem[];
@@ -133,12 +141,55 @@ export function usePatientItems(patientId: string, documents: DocumentRead[] | u
   });
 }
 
+/** `GET /patients/{id}/observations`: structured results for trends. */
+export function useObservations(patientId: string) {
+  return useQuery({
+    queryKey: qk.observations(patientId),
+    queryFn: () => patients.getObservations(patientId),
+    enabled: !!patientId,
+    retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 2,
+  });
+}
+
+/** Per-document processing state; polled while the job is in flight. */
+export function useProcessing(documentId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.processing(documentId),
+    queryFn: () => platform.getProcessing(documentId),
+    enabled,
+    refetchInterval: (q) => {
+      const st = q.state.data?.status;
+      return st === "uploaded" || st === "processing" ? 3000 : false;
+    },
+  });
+}
+
+export function useReprocess(patientId: string) {
+  const qc = useQueryClient();
+  return useMutation<unknown, ApiError, { documentId: string; force?: boolean }>({
+    mutationFn: ({ documentId, force }) => platform.reprocessDocument(documentId, force),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: qk.documents(patientId) });
+      void qc.invalidateQueries({ queryKey: qk.processing(v.documentId) });
+      void qc.invalidateQueries({ queryKey: qk.document(v.documentId) });
+    },
+  });
+}
+
 export function useUploadDocument(patientId: string) {
   const qc = useQueryClient();
-  return useMutation<WriteResult<DocumentRead>, ApiError, { file: File; docType: DocumentType }>({
-    mutationFn: ({ file, docType }) =>
+  return useMutation<
+    WriteResult<DocumentRead>,
+    ApiError,
+    { file: File; docType: DocumentType; onProgress?: (loaded: number, total: number) => void }
+  >({
+    mutationFn: ({ file, docType, onProgress }) =>
       writeOrQueue(
-        () => docs.uploadDocument({ patientId, file, filename: file.name, docType }),
+        () =>
+          docs.uploadDocumentWithProgress(
+            { patientId, file, filename: file.name, docType },
+            onProgress ?? (() => {}),
+          ),
         () => enqueueUpload({ patientId, file, filename: file.name, docType }),
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.documents(patientId) }),
@@ -164,23 +215,52 @@ export function useVerifyItems(document: DocumentDetail | undefined, label: stri
   });
 }
 
-export function useCorrectItem(documentId: string) {
+function useItemInvalidation(documentId: string) {
   const qc = useQueryClient();
-  return useMutation<
-    ClinicalItem,
-    ApiError,
-    { itemId: string; body: Partial<Pick<ClinicalItem, "label" | "value" | "unit" | "date">> }
-  >({
+  return (patientId?: string) => {
+    void qc.invalidateQueries({ queryKey: qk.document(documentId) });
+    if (patientId) {
+      void qc.invalidateQueries({ queryKey: qk.documents(patientId) });
+      void qc.invalidateQueries({ queryKey: qk.observations(patientId) });
+      void qc.invalidateQueries({ queryKey: ["items", patientId] });
+    }
+  };
+}
+
+export type ItemCorrection = {
+  label?: string;
+  value?: string | null;
+  unit?: string | null;
+  effective_date?: string | null;
+  reason: string;
+};
+
+export function useCorrectItem(documentId: string, patientId: string) {
+  const invalidate = useItemInvalidation(documentId);
+  return useMutation<ClinicalItem, ApiError, { itemId: string; body: ItemCorrection }>({
     mutationFn: ({ itemId, body }) => docs.correctItem(itemId, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.document(documentId) }),
+    onSuccess: () => invalidate(patientId),
   });
 }
 
-export function useRejectItem(documentId: string) {
-  const qc = useQueryClient();
-  return useMutation<void, ApiError, { itemId: string; reason: docs.RejectReason; note?: string }>({
-    mutationFn: ({ itemId, reason, note }) => docs.rejectItem(itemId, { reason, note }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.document(documentId) }),
+/** Reject reasons are stored as text; the chosen code leads, the note follows. */
+export function rejectReasonText(reason: RejectReason, note?: string): string {
+  return note?.trim() ? `${reason}: ${note.trim()}` : reason;
+}
+
+export function useRejectItem(documentId: string, patientId: string) {
+  const invalidate = useItemInvalidation(documentId);
+  return useMutation<ClinicalItem, ApiError, { itemId: string; reason: RejectReason; note?: string }>({
+    mutationFn: ({ itemId, reason, note }) => docs.rejectItem(itemId, rejectReasonText(reason, note)),
+    onSuccess: () => invalidate(patientId),
+  });
+}
+
+export function useResetItem(documentId: string, patientId: string) {
+  const invalidate = useItemInvalidation(documentId);
+  return useMutation<ClinicalItem, ApiError, string>({
+    mutationFn: (itemId) => docs.resetItem(itemId),
+    onSuccess: () => invalidate(patientId),
   });
 }
 
@@ -223,13 +303,83 @@ export function useInteractions(patientId: string) {
   });
 }
 
-/* ---- platform (PENDING BACKEND) ---- */
+/* ---- summary feedback ---- */
 
-export function useQueue(date: string, mine: boolean) {
+export function useSummaryFeedback(summaryId: string | undefined) {
+  return useMutation<
+    { id: string; created_at: string },
+    ApiError,
+    { section_key: string; item_index: number | null; kind: summary.FeedbackKind; note: string | null }
+  >({
+    mutationFn: (body) => {
+      if (!summaryId) throw new ApiError(0, "no_summary", "no summary");
+      return summary.sendSummaryFeedback(summaryId, body);
+    },
+  });
+}
+
+/* ---- platform ---- */
+
+export function useFacilities(enabled = true) {
+  return useQuery({ queryKey: qk.facilities, queryFn: platform.listFacilities, enabled, staleTime: 5 * 60_000 });
+}
+
+export function useDepartments(facilityId: string | null, includeInactive = false) {
   return useQuery({
-    queryKey: qk.queue(date, mine),
-    queryFn: () => platform.getQueue({ date, mine }),
-    refetchInterval: (q) => (q.state.error ? false : 15_000),
+    queryKey: qk.departments(facilityId ?? "", includeInactive),
+    queryFn: () => platform.listDepartments(facilityId as string, includeInactive),
+    enabled: !!facilityId,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useAssignments(userId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.assignments(userId),
+    queryFn: () => platform.listAssignments({ userId: userId ?? undefined, includeInactive: Boolean(userId) }),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** Today's department queue in token order. Positions are stable. */
+export function useDepartmentQueue(departmentId: string | null, date: string) {
+  return useQuery({
+    queryKey: qk.queue(departmentId ?? "", date),
+    queryFn: () => platform.getDepartmentQueue(departmentId as string, { date }),
+    enabled: !!departmentId,
+    refetchInterval: (q) => (q.state.error ? 60_000 : 15_000),
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useWorklist(date: string) {
+  return useQuery({
+    queryKey: qk.worklist(date),
+    queryFn: () => platform.getWorklist({ date, includeFinished: true }),
+    refetchInterval: (q) => (q.state.error ? 60_000 : 15_000),
+  });
+}
+
+export function useCreateVisit() {
+  const qc = useQueryClient();
+  return useMutation<platform.Visit, ApiError, Parameters<typeof platform.createVisit>[0]>({
+    mutationFn: platform.createVisit,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["queue"] });
+      void qc.invalidateQueries({ queryKey: ["worklist"] });
+    },
+  });
+}
+
+export function useVisitStatus() {
+  const qc = useQueryClient();
+  return useMutation<platform.Visit, ApiError, { visitId: string; status: platform.VisitStatus; reason?: string }>({
+    mutationFn: ({ visitId, status, reason }) => platform.setVisitStatus(visitId, { status, reason }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["queue"] });
+      void qc.invalidateQueries({ queryKey: ["worklist"] });
+    },
   });
 }
 
@@ -241,4 +391,13 @@ export function useAudit() {
 
 export function useUsers() {
   return useQuery({ queryKey: qk.users, queryFn: admin.listUsers });
+}
+
+export function useFeedbackStats(since: string) {
+  return useQuery({ queryKey: qk.feedbackStats(since), queryFn: () => admin.getFeedbackStats(since || undefined) });
+}
+
+/** Run on demand only (the check reads the whole log). */
+export function useAuditVerify() {
+  return useQuery({ queryKey: qk.auditVerify, queryFn: admin.verifyAuditChain, enabled: false, retry: false, gcTime: 0 });
 }

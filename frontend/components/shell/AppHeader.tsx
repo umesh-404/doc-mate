@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { Role } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
+import { ContextSwitcher } from "./ContextSwitcher";
 import { HelpPopover } from "./HelpPopover";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { SyncStatus } from "./SyncStatus";
@@ -22,11 +23,14 @@ function navFor(role: Role, m: ReturnType<typeof useI18n>["m"]): NavItem[] {
   if (role === "admin") {
     return [
       { href: "/admin", label: m.header.navUsers, match: (p) => p === "/admin" },
+      { href: "/admin/facilities", label: m.header.navFacilities, match: (p) => p.startsWith("/admin/facilities") },
+      { href: "/admin/feedback", label: m.header.navFeedback, match: (p) => p.startsWith("/admin/feedback") },
       { href: "/admin/audit", label: m.header.navAudit, match: (p) => p.startsWith("/admin/audit") },
     ];
   }
   return [
     { href: "/reception", label: m.header.navQueue, match: (p) => p === "/reception" },
+    { href: "/reception/verify", label: m.header.navVerify, match: (p) => p.startsWith("/reception/verify") },
     {
       href: "/reception/patients",
       label: m.header.navPatients,
@@ -44,15 +48,18 @@ function navFor(role: Role, m: ReturnType<typeof useI18n>["m"]): NavItem[] {
 export function AppHeader({
   role,
   hospital,
+  setup = false,
   onShowShortcuts,
 }: {
   role: Role;
   hospital: string | null;
+  /** Setup mode: no navigation or context, only account utilities. */
+  setup?: boolean;
   onShowShortcuts: () => void;
 }) {
   const { m } = useI18n();
   const pathname = usePathname() ?? "";
-  const nav = navFor(role, m);
+  const nav = setup ? [] : navFor(role, m);
   const links = (cls: string) =>
     nav.map((item) => {
       const active = item.match(pathname);
@@ -83,10 +90,17 @@ export function AppHeader({
           <span className="text-dense font-semibold whitespace-nowrap text-ink max-[380px]:sr-only">{m.app.name}</span>
         </Link>
         <span aria-hidden className="h-4 w-px shrink-0 bg-line max-sm:hidden" />
-        <p className="flex min-w-0 shrink items-baseline gap-1.5 text-label max-sm:hidden">
-          <span className="truncate text-ink-2">{hospital ?? m.app.hospitalFallback}</span>
-          <span className="shrink-0 text-ink-3">· {m.roles[role]}</span>
-        </p>
+        {setup ? (
+          <p className="flex min-w-0 shrink items-baseline gap-1.5 text-label max-sm:hidden">
+            <span className="truncate text-ink-2">{hospital ?? m.app.hospitalFallback}</span>
+            <span className="shrink-0 text-ink-3">· {m.roles[role]}</span>
+          </p>
+        ) : (
+          <div className="flex min-w-0 shrink items-center gap-1.5 max-sm:hidden">
+            <ContextSwitcher />
+            <span className="shrink-0 text-label text-ink-3">· {m.roles[role]}</span>
+          </div>
+        )}
         <nav aria-label="Primary" className="ml-4 hidden h-header items-stretch md:flex">
           {links("h-header px-2")}
         </nav>
@@ -97,9 +111,16 @@ export function AppHeader({
           <UserMenu onShowShortcuts={onShowShortcuts} />
         </div>
       </div>
-      <nav aria-label="Primary" className="flex h-10 items-stretch gap-1 overflow-x-auto border-t border-line px-1 md:hidden">
-        {links("h-10 px-2")}
-      </nav>
+      {setup ? null : (
+        <div className="flex h-10 items-stretch gap-1 overflow-x-auto border-t border-line px-1 md:hidden">
+          <div className="flex shrink-0 items-center px-1 sm:hidden">
+            <ContextSwitcher />
+          </div>
+          <nav aria-label="Primary" className="flex items-stretch gap-1">
+            {links("h-10 px-2")}
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

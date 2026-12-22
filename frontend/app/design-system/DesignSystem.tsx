@@ -17,7 +17,7 @@ import { Popover } from "@/components/ui/Popover";
 import { Segmented } from "@/components/ui/Segmented";
 import { Select } from "@/components/ui/Select";
 import { Skeleton, SkeletonText } from "@/components/ui/Skeleton";
-import { EmptyState, ErrorState, PendingBackend } from "@/components/ui/States";
+import { EmptyState, ErrorState, NotOnServer } from "@/components/ui/States";
 import { StatusTag } from "@/components/ui/StatusTag";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/Table";
 import { TabPanel, Tabs } from "@/components/ui/Tabs";
@@ -203,7 +203,7 @@ function Catalogue() {
         <Skeleton className="h-6 w-64" />
         <EmptyState title={m.patients.emptyTitle} body={m.patients.emptyBody} />
         <ErrorState what={m.states.loadErrorTitle} safe={m.states.loadErrorSafe} action={m.states.loadErrorAction} onRetry={() => {}} />
-        <PendingBackend feature="GET /queue" />
+        <NotOnServer />
       </Section>
     </div>
   );

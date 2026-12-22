@@ -37,3 +37,17 @@ export async function getFhirBundle(patientId: string): Promise<Blob> {
   if (!res.ok) throw await toApiError(res);
   return res.blob();
 }
+
+export type FeedbackKind = "wrong" | "missing" | "unclear" | "helpful";
+export const FEEDBACK_KINDS: readonly FeedbackKind[] = ["wrong", "missing", "unclear", "helpful"];
+
+/**
+ * `POST /summaries/{id}/feedback` (doctor). `item_index` is null for
+ * section-level feedback such as "missing". Note at most 500 characters.
+ */
+export function sendSummaryFeedback(
+  summaryId: string,
+  body: { section_key: string; item_index: number | null; kind: FeedbackKind; note: string | null },
+): Promise<{ id: string; created_at: string }> {
+  return apiJson(`/summaries/${encodeURIComponent(summaryId)}/feedback`, { method: "POST", body });
+}

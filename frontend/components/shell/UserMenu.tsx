@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, CircleUser, KeyRound, Keyboard, LogOut } from "lucide-react";
+import { Check, ChevronDown, CircleUser, Keyboard, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -73,6 +73,12 @@ export function UserMenu({ onShowShortcuts }: { onShowShortcuts: () => void }) {
                 <KeyRound aria-hidden />
                 {m.header.changePassword}
               </Menu.Item>
+              {!user.mfa_enabled ? (
+                <Menu.Item className={itemCls} onClick={() => router.push("/account/mfa")}>
+                  <ShieldCheck aria-hidden />
+                  {m.header.setUpMfa}
+                </Menu.Item>
+              ) : null}
               <Menu.Item className={itemCls} onClick={() => void askSignOut()}>
                 <LogOut aria-hidden />
                 {m.header.signOut}

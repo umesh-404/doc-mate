@@ -395,3 +395,30 @@
     margin: 14mm 12mm;
   }
 }
+
+/* Determinate upload progress (native <progress>, custom-styled). */
+.dm-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  block-size: 0.5rem;
+  border-radius: 2px;
+  background: var(--sunken);
+}
+.dm-progress::-webkit-progress-bar {
+  background: transparent;
+}
+.dm-progress::-webkit-progress-value {
+  background: var(--primary);
+  border-radius: 2px;
+  transition: inline-size 0.2s;
+}
+.dm-progress::-moz-progress-bar {
+  background: var(--primary);
+  border-radius: 2px;
+}
+@media (forced-colors: active) {
+  .dm-progress {
+    border: 1px solid CanvasText;
+  }
+}

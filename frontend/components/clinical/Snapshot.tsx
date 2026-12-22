@@ -12,6 +12,7 @@ import { ApiError } from "@/lib/api/client";
 import { getFhirBundle, type SummaryLang } from "@/lib/api/summary";
 import type {
   ClinicalItem,
+  Observation,
   DocumentRead,
   InteractionReport,
   Patient,
@@ -27,6 +28,7 @@ import {
   useDocuments,
   useGenerateSummary,
   useInteractions,
+  useObservations,
   usePatientItems,
   usePlainSummary,
   useSummary,
@@ -35,6 +37,8 @@ import {
 import { cn } from "@/lib/utils";
 import { allergyState } from "./allergies";
 import { CitationChip } from "./CitationChip";
+import { FeedbackControl } from "./Feedback";
+import { VisitBar } from "./VisitBar";
 import { IdentityBar } from "./IdentityBar";
 import { LabPanel } from "./LabPanel";
 import { SourceViewerProvider } from "./SourceViewer";
@@ -44,10 +48,11 @@ import { SourceViewerProvider } from "./SourceViewer";
  * identity and allergies (pinned), alerts, current medicines, problems,
  * results, visits. Every line shows its source; unverified values are pencil.
  */
-export function Snapshot({ patient }: { patient: Patient }) {
+export function Snapshot({ patient, visitId }: { patient: Patient; visitId?: string | null }) {
   const { m } = useI18n();
   const documents = useDocuments(patient.id);
   const items = usePatientItems(patient.id, documents.data);
+  const observations = useObservations(patient.id);
   const [polling, setPolling] = useState(false);
   const summary = useSummary(patient.id, polling);
   const interactions = useInteractions(patient.id);
@@ -58,6 +63,9 @@ export function Snapshot({ patient }: { patient: Patient }) {
 
   const noSummary = summary.error instanceof ApiError && summary.error.status === 404 && !summary.error.isMissingEndpoint;
   const shown: Summary | undefined = lang !== "en" && translated.data ? translated.data : summary.data;
+  // Feedback always refers to the persisted source summary (the translated
+  // view returns the source id as well).
+  const summaryId = summary.data?.id;
 
   // Stop polling once a summary newer than the request arrives (or after 3 minutes).
   useEffect(() => {
@@ -102,6 +110,7 @@ export function Snapshot({ patient }: { patient: Patient }) {
       />
       <div className="mx-auto grid max-w-[90rem] gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-7">
+          {visitId ? <VisitBar visitId={visitId} /> : null}
           <SummaryStatus
             summary={summary.data}
             documents={documents.data}
@@ -112,7 +121,7 @@ export function Snapshot({ patient }: { patient: Patient }) {
             onLang={setLang}
           />
           {summary.error && !noSummary ? (
-            <QueryErrorState error={summary.error} onRetry={() => void summary.refetch()} feature="GET /patients/{id}/summary" />
+            <QueryErrorState error={summary.error} onRetry={() => void summary.refetch()} />
           ) : null}
           {noSummary && !polling ? (
             <EmptyState
@@ -129,31 +138,32 @@ export function Snapshot({ patient }: { patient: Patient }) {
           <AlertsSection summary={shown} interactions={interactions.data} loading={summary.isPending} />
 
           <SectionBlock id="medications" title={m.snapshot.sections.medications}>
-            <SummaryList section={section(shown, "medications")} loading={summary.isPending} />
+            <SummaryList section={section(shown, "medications")} loading={summary.isPending} summaryId={summaryId} />
           </SectionBlock>
 
           <SectionBlock id="problems" title={m.snapshot.sections.problems}>
-            <SummaryList section={section(shown, "problems")} loading={summary.isPending} />
+            <SummaryList section={section(shown, "problems")} loading={summary.isPending} summaryId={summaryId} />
           </SectionBlock>
 
           <SectionBlock id="results" title={m.snapshot.sections.results}>
             <ResultsBlock
               patient={patient}
-              items={items.data}
-              itemsError={items.error}
+              items={observationItems(observations.data, observations.error, items.data)}
+              itemsError={observations.error && !(observations.error instanceof ApiError && observations.error.isMissingEndpoint) ? observations.error : null}
               documents={documents.data ?? []}
               summary={shown}
-              loading={items.isPending}
+              loading={observations.isPending && !observations.error}
+              summaryId={summaryId}
             />
           </SectionBlock>
 
           <SectionBlock id="encounters" title={m.snapshot.sections.encounters}>
-            <SummaryList section={section(shown, "encounters")} loading={summary.isPending} />
+            <SummaryList section={section(shown, "encounters")} loading={summary.isPending} summaryId={summaryId} />
           </SectionBlock>
 
           {section(shown, "complaint")?.items.length ? (
             <SectionBlock id="complaint" title={m.snapshot.sections.complaint}>
-              <SummaryList section={section(shown, "complaint")} loading={false} />
+              <SummaryList section={section(shown, "complaint")} loading={false} summaryId={summaryId} />
             </SectionBlock>
           ) : null}
         </div>
@@ -328,20 +338,48 @@ function AlertsSection({
 
 /* ------------------------------------------------------------------ */
 
-function SummaryList({ section: sec, loading }: { section: SummarySection | undefined; loading: boolean }) {
+function SummaryList({
+  section: sec,
+  loading,
+  summaryId,
+}: {
+  section: SummarySection | undefined;
+  loading: boolean;
+  summaryId?: string;
+}) {
   const { m } = useI18n();
   if (loading) return <SkeletonText lines={3} />;
-  if (!sec || sec.items.length === 0) return <p className="text-dense text-ink-3">{m.snapshot.sectionEmpty}</p>;
+  if (!sec || sec.items.length === 0) {
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-dense text-ink-3">{m.snapshot.sectionEmpty}</p>
+        {sec && summaryId ? <FeedbackControl summaryId={summaryId} sectionKey={sec.key} itemIndex={null} variant="section" /> : null}
+      </div>
+    );
+  }
   return (
-    <ul className="divide-y divide-line">
-      {sec.items.map((item, i) => (
-        <SummaryRow key={i} item={item} />
-      ))}
-    </ul>
+    <div className="flex flex-col gap-1">
+      <ul className="divide-y divide-line">
+        {sec.items.map((item, i) => (
+          <SummaryRow key={i} item={item} summaryId={summaryId} sectionKey={sec.key} index={i} />
+        ))}
+      </ul>
+      {summaryId ? <FeedbackControl summaryId={summaryId} sectionKey={sec.key} itemIndex={null} variant="section" /> : null}
+    </div>
   );
 }
 
-function SummaryRow({ item }: { item: SummaryItem }) {
+function SummaryRow({
+  item,
+  summaryId,
+  sectionKey,
+  index,
+}: {
+  item: SummaryItem;
+  summaryId?: string;
+  sectionKey: string;
+  index: number;
+}) {
   const { m } = useI18n();
   const verified = Boolean(item.verified);
   const unsupported = item.grounded === false;
@@ -365,6 +403,7 @@ function SummaryRow({ item }: { item: SummaryItem }) {
         {item.citations.map((c) => (
           <CitationChip key={c.document_id + c.label} citation={c} quote={item.text} />
         ))}
+        <FeedbackControl summaryId={summaryId} sectionKey={sectionKey} itemIndex={index} lineText={item.text} />
       </div>
     </li>
   );
@@ -379,6 +418,7 @@ function ResultsBlock({
   documents,
   summary,
   loading,
+  summaryId,
 }: {
   patient: Patient;
   items: ClinicalItem[] | undefined;
@@ -386,6 +426,7 @@ function ResultsBlock({
   documents: DocumentRead[];
   summary: Summary | undefined;
   loading: boolean;
+  summaryId?: string;
 }) {
   const { m } = useI18n();
   if (loading) return <Skeleton className="h-40 w-full" />;
@@ -398,7 +439,7 @@ function ResultsBlock({
       <div className="flex flex-col gap-2">
         {itemsError ? <QueryErrorState error={itemsError} /> : null}
         {labs && labs.items.length > 0 ? <p className="text-micro text-ink-3">{m.labs.summaryOnly}</p> : null}
-        <SummaryList section={labs} loading={false} />
+        <SummaryList section={labs} loading={false} summaryId={summaryId} />
       </div>
     );
   }
@@ -434,7 +475,7 @@ function PlainSummaryPanel({ patientId, preferred, enabled }: { patientId: strin
         ) : null}
       </div>
       {open && plain.isPending ? <SkeletonText lines={4} className="mt-3" /> : null}
-      {open && plain.error ? <QueryErrorState error={plain.error} feature="GET /patients/{id}/summary/plain" /> : null}
+      {open && plain.error ? <QueryErrorState error={plain.error} /> : null}
       {plain.data ? (
         <p lang={plain.data.language} className="mt-3 text-body whitespace-pre-line text-ink">
           {plain.data.text}
@@ -506,4 +547,31 @@ function FhirButton({ patientId }: { patientId: string }) {
       {m.snapshot.exportFhir}
     </Button>
   );
+}
+
+/**
+ * Observations as lab-series input. `GET /patients/{id}/observations` is the
+ * source; on a server without it yet (404 route), fall back to the items of
+ * readable documents so trends still appear.
+ */
+function observationItems(
+  rows: Observation[] | undefined,
+  error: unknown,
+  fallback: ClinicalItem[] | undefined,
+): ClinicalItem[] | undefined {
+  if (error instanceof ApiError && error.isMissingEndpoint) return fallback?.filter((i) => i.review_status !== "rejected");
+  if (!rows) return undefined;
+  return rows.map((o) => ({
+    id: o.id,
+    kind: "observation",
+    label: o.label,
+    value: o.value,
+    unit: o.unit,
+    date: o.effective_date,
+    confidence: o.confidence,
+    verified: o.verified,
+    source_document_id: o.source_document_id,
+    review_status: o.review_status,
+    data: { value_num: o.value_num, reference_range: o.reference_range, flag: o.flag, citation: o.citation },
+  }));
 }

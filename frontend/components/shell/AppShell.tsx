@@ -8,9 +8,21 @@ import { me } from "@/lib/api/auth";
 import type { Role, SessionUser } from "@/lib/api/types";
 import { homeFor, SessionProvider } from "@/lib/session";
 import { useShortcuts } from "@/lib/shortcuts";
+import { WorkContextProvider } from "@/lib/work-context";
 import { AppHeader } from "./AppHeader";
 import { IdleWarning, LockDialog } from "./LockDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
+
+/**
+ * Setup mode (docs/api/auth-admin.md): until the password is changed and,
+ * for roles that require it, TOTP is enrolled, the API refuses every route
+ * except /auth/*. The shell sends the user to the one screen that can help.
+ */
+export function setupStep(user: SessionUser): "password" | "mfa" | null {
+  if (user.must_change_password) return "password";
+  if (user.mfa_required && !user.mfa_enabled) return "mfa";
+  return null;
+}
 
 function roleAllowed(role: Role, pathname: string): boolean {
   if (pathname.startsWith("/account")) return true;
@@ -52,9 +64,13 @@ export function AppShell({
   }, [initialUser, session.isError, router, pathname]);
 
   useEffect(() => {
-    if (user && !roleAllowed(user.role, pathname)) router.replace(homeFor(user.role));
-    if (user?.must_change_password && !pathname.startsWith("/account/password")) {
+    if (!user) return;
+    if (!roleAllowed(user.role, pathname)) router.replace(homeFor(user.role));
+    const step = setupStep(user);
+    if (step === "password" && !pathname.startsWith("/account/password")) {
       router.replace("/account/password?forced=1");
+    } else if (step === "mfa" && !pathname.startsWith("/account/mfa")) {
+      router.replace("/account/mfa?forced=1");
     }
   }, [user, pathname, router]);
 
@@ -72,19 +88,37 @@ export function AppShell({
 
   return (
     <SessionProvider initialUser={user}>
-      <Frame user={user} hospital={hospital}>
-        {children}
-      </Frame>
+      {setupStep(user) ? (
+        <Frame user={user} hospital={hospital} setup>
+          {children}
+        </Frame>
+      ) : (
+        <WorkContextProvider>
+          <Frame user={user} hospital={hospital}>
+            {children}
+          </Frame>
+        </WorkContextProvider>
+      )}
     </SessionProvider>
   );
 }
 
-function Frame({ user, hospital, children }: { user: SessionUser; hospital: string | null; children: React.ReactNode }) {
+function Frame({
+  user,
+  hospital,
+  setup = false,
+  children,
+}: {
+  user: SessionUser;
+  hospital: string | null;
+  setup?: boolean;
+  children: React.ReactNode;
+}) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useShortcuts({ "?": () => setShortcutsOpen(true) });
   return (
     <>
-      <AppHeader role={user.role} hospital={hospital} onShowShortcuts={() => setShortcutsOpen(true)} />
+      <AppHeader role={user.role} hospital={hospital} setup={setup} onShowShortcuts={() => setShortcutsOpen(true)} />
       <main id="main" tabIndex={-1} className="outline-none">
         {children}
       </main>

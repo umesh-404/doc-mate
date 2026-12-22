@@ -16,6 +16,7 @@ export default defineConfig([
   },
   globalIgnores([
     ".next/**",
+    ".next-real/**",
     "out/**",
     "build/**",
     "coverage/**",

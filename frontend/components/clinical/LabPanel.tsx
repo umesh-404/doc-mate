@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { buildLabSeries, type LabSeries } from "@/lib/labs/parse";
 import { useShortcuts } from "@/lib/shortcuts";
 import { CitationChip } from "./CitationChip";
-import { formatRange, LabChart, LabTable, LabTile } from "./LabCharts";
+import { FlagGlyph, formatRange, LabChart, LabTable, LabTile } from "./LabCharts";
 
 /**
  * Results panel: one tile per analyte (flagged first), the selected
@@ -78,7 +78,7 @@ export function LabPanel({
               </h3>
               <p className="text-micro text-ink-3">
                 {selected.range
-                  ? `${t(m.labs.ref, { range: formatRange(selected.range, selected.unit, tag) ?? "" })} · ${m.labs.refTypical}`
+                  ? `${t(m.labs.ref, { range: formatRange(selected.range, selected.unit, tag) ?? "" })} · ${selected.range.source === "report" ? m.labs.refReport : m.labs.refTypical}`
                   : m.labs.noRange}
               </p>
             </div>
@@ -113,12 +113,13 @@ export function LabPanel({
                   {u.rawValue}
                   {u.unit ? ` ${u.unit}` : ""}
                 </span>
+                {u.flag ? <FlagGlyph flag={u.flag} /> : null}
                 <span className="text-micro text-ink-3">
                   {u.date ? formatDate(u.date, tag) : null}
                   {u.date ? " · " : null}
                   {u.reason === "no_date" ? m.labs.unplottedNoDate : m.labs.unplottedText}
                 </span>
-                <CitationChip citation={docLabel(u.documentId)} quote={`${u.label} ${u.rawValue}`} className="ml-auto" />
+                <CitationChip citation={{ ...docLabel(u.documentId), page: u.page, bbox: u.bbox }} quote={`${u.label} ${u.rawValue}`} className="ml-auto" />
               </li>
             ))}
           </ul>
