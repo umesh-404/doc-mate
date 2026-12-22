@@ -47,6 +47,11 @@ PY
   local lines
   mapfile -t lines <<<"$out"
   write_metric docmate_pgbackrest "${lines[@]}"
+  # Piggy-backed host signal: unattended-upgrades never reboots by itself.
+  write_metric docmate_host \
+    "# HELP docmate_host_reboot_required 1 if installed updates need a reboot." \
+    "# TYPE docmate_host_reboot_required gauge" \
+    "docmate_host_reboot_required $([[ -f /var/run/reboot-required ]] && echo 1 || echo 0)"
 }
 
 case "$cmd" in
