@@ -9,7 +9,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, use } from "react";
 import { CacheNotice } from "@/components/offline/CacheNotice";
 import { OfflineUnavailable } from "@/components/offline/OfflineUnavailable";
 import { DocumentVerifyCard } from "@/components/reception/DocumentVerifyCard";
@@ -27,11 +27,12 @@ import { useOffline, usePendingFor } from "@/lib/offline/provider";
 import { qk, useDocuments, usePatient, useUploadDocument } from "@/lib/queries";
 import { DOC_TYPES } from "@/lib/types";
 
-export default function ReceptionPatientPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function ReceptionPatientPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = use(props.params);
   const { t } = useI18n();
   const patientId = params.id;
 

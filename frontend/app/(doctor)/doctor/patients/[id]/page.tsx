@@ -2,7 +2,7 @@
 
 import { ArrowLeft, CloudOff, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, use } from "react";
 import { CacheNotice } from "@/components/offline/CacheNotice";
 import { OfflineUnavailable } from "@/components/offline/OfflineUnavailable";
 import { RequireRole } from "@/components/RequireRole";
@@ -41,11 +41,12 @@ function asSummaryLang(value: string | undefined): SummaryLang {
     : "en";
 }
 
-export default function PatientSnapshotPage({
-  params,
-}: {
-  params: { id: string };
-}) {
+export default function PatientSnapshotPage(
+  props: {
+    params: Promise<{ id: string }>;
+  }
+) {
+  const params = use(props.params);
   const { t } = useI18n();
   const { cycleTheme } = useTheme();
   const { online } = useOffline();

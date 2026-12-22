@@ -25,8 +25,8 @@ import type {
 /** Languages Doc-mate can translate the snapshot into. */
 export type SummaryLang = "en" | "hi" | "ta" | "te";
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+/** Same-origin API prefix; Caddy (prod) or a Next rewrite (dev) routes it. */
+export const API_URL = "/api";
 
 const TOKEN_KEY = "docmate.token";
 
