@@ -1,58 +1,17 @@
 "use client";
 
+import { ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { SkeletonText } from "@/components/ui/Skeleton";
 import { EmptyState, QueryErrorState } from "@/components/ui/States";
 import { StatusTag } from "@/components/ui/StatusTag";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/Table";
 import { formatDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import { useAudit, useUsers } from "@/lib/queries";
+import { useAudit, useAuditVerify } from "@/lib/queries";
 import { Page, PageHeader } from "./PageHeader";
 
-/** User directory. PENDING BACKEND: GET /admin/users. */
-export function UsersScreen() {
-  const { m, tag } = useI18n();
-  const users = useUsers();
-  return (
-    <Page>
-      <PageHeader meta={m.admin.title} title={m.admin.users} />
-      {users.isPending ? <SkeletonText lines={5} /> : null}
-      {users.error ? <QueryErrorState error={users.error} onRetry={() => void users.refetch()} feature="GET /admin/users" /> : null}
-      {users.data ? (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <Table caption={m.admin.users}>
-            <THead>
-              <TR>
-                <TH>{m.admin.colName}</TH>
-                <TH className="max-md:hidden">{m.admin.colEmail}</TH>
-                <TH>{m.admin.colRole}</TH>
-                <TH>{m.admin.colStatus}</TH>
-                <TH className="max-sm:hidden">{m.admin.colMfa}</TH>
-                <TH className="max-lg:hidden">{m.admin.colLastActive}</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {users.data.map((u) => (
-                <TR key={u.id}>
-                  <TD className="font-medium">{u.full_name ?? u.email}</TD>
-                  <TD className="max-md:hidden" lang="en">{u.email}</TD>
-                  <TD>{m.roles[u.role]}</TD>
-                  <TD>
-                    <StatusTag size="sm" tone={u.is_active ? "neutral" : "warning"} icon="none">
-                      {u.is_active ? m.admin.active : m.admin.inactive}
-                    </StatusTag>
-                  </TD>
-                  <TD className="max-sm:hidden">{u.mfa_enabled ? m.admin.mfaOn : m.admin.mfaOff}</TD>
-                  <TD className="tabular text-ink-2 max-lg:hidden">{u.last_login_at ? formatDateTime(u.last_login_at, tag) : m.common.notAvailable}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </div>
-      ) : null}
-    </Page>
-  );
-}
+export { UsersScreen } from "./AdminUsers";
 
 /** Access log (live: GET /audit/recent). Shows who, what and when; no clinical content. */
 export function AuditScreen() {
@@ -61,9 +20,10 @@ export function AuditScreen() {
   const entries = audit.data?.entries ?? [];
   return (
     <Page wide>
-      <PageHeader meta={m.admin.title} title={m.admin.audit} />
+      <PageHeader meta={m.admin.title} title={m.admin.audit} description={m.auditVerify.intro} />
+      <ChainCheck />
       {audit.isPending ? <SkeletonText lines={8} /> : null}
-      {audit.error ? <QueryErrorState error={audit.error} onRetry={() => void audit.refetch()} feature="GET /audit/recent" /> : null}
+      {audit.error ? <QueryErrorState error={audit.error} onRetry={() => void audit.refetch()} /> : null}
       {audit.data && entries.length === 0 ? <EmptyState title={m.admin.auditEmpty} /> : null}
       {entries.length > 0 ? (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
@@ -108,5 +68,43 @@ export function AuditScreen() {
         </div>
       ) : null}
     </Page>
+  );
+}
+
+/**
+ * Recompute the audit hash chain on request. A broken chain names the first
+ * bad row; that is a security incident, not a display glitch.
+ */
+function ChainCheck() {
+  const { m, t, tag } = useI18n();
+  const check = useAuditVerify();
+  const r = check.data;
+  return (
+    <section
+      aria-labelledby="chain-h"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-surface px-4 py-3"
+      data-testid="audit-verify"
+    >
+      <h2 id="chain-h" className="text-h3">
+        {m.auditVerify.title}
+      </h2>
+      <div className="min-w-0 flex-1 text-dense" role="status">
+        {check.isFetching ? m.auditVerify.running : null}
+        {!check.isFetching && r?.ok ? (
+          <StatusTag tone="normal">{t(m.auditVerify.ok, { checked: r.checked.toLocaleString(tag), total: r.total_rows.toLocaleString(tag) })}</StatusTag>
+        ) : null}
+        {!check.isFetching && r && !r.ok ? (
+          <StatusTag tone="critical">
+            {t(m.auditVerify.broken, { seq: String(r.first_bad_seq ?? "?"), problem: r.problem ?? "" })}
+          </StatusTag>
+        ) : null}
+        {!check.isFetching && check.error ? <span className="text-critical">{m.auditVerify.failed}</span> : null}
+        {!r && !check.isFetching && !check.error ? <span className="text-ink-2">{m.auditVerify.notRun}</span> : null}
+      </div>
+      <Button size="sm" onClick={() => void check.refetch()} busy={check.isFetching}>
+        <ShieldCheck aria-hidden />
+        {m.auditVerify.run}
+      </Button>
+    </section>
   );
 }
