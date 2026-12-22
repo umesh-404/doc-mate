@@ -25,3 +25,11 @@ pymupdf>=1.24,<2.0
 
 # Test runner.
 pytest>=8.2,<9.0
+
+# Platform: Postgres-backed job queue (worker: python -m app.worker). The
+# alembic extra ships its schema as an Alembic branch (see alembic.ini).
+procrastinate[alembic]>=3.12,<4.0
+# path_separator in alembic.ini needs Alembic 1.16+.
+alembic>=1.16,<2.0
+# Fuzzy name matching for the duplicate-patient check.
+rapidfuzz>=3.9,<5.0

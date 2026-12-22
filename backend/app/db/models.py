@@ -12,15 +12,20 @@ from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Enum as SAEnum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -112,6 +117,15 @@ class Patient(TimestampMixin, Base):
     )
     # Free-form additional demographics (address, emergency contact, etc.).
     demographics: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Hospital tenancy: the facility that registered the patient, and the
+    # hospital's own UHID/MRN (unique per facility, see uq_patients_facility_uhid).
+    facility_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=True,
+    )
+    uhid: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     encounters: Mapped[list["Encounter"]] = relationship(
         back_populates="patient", cascade="all, delete-orphan"
@@ -139,6 +153,27 @@ class Encounter(TimestampMixin, Base):
         String(32), default="in_progress", nullable=False
     )
     occurred_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # OPD context: where and with whom the consultation happened.
+    facility_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    department_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("departments.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    practitioner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
@@ -190,6 +225,19 @@ class Document(TimestampMixin, Base):
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Reason surfaced to the UI when status == failed.
     error_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Job-queue bookkeeping (app.workers): attempts made, the last queue job
+    # id, and when processing started/finished. ``failed`` + attempts is the
+    # dead-letter state the API exposes.
+    processing_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    last_job_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    processing_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     patient: Mapped["Patient"] = relationship(back_populates="documents")
     encounter: Mapped["Encounter | None"] = relationship(
@@ -238,6 +286,27 @@ class ClinicalItem(TimestampMixin, Base):
     verified: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+    # Verification provenance. ``review_status`` is one of ReviewStatus;
+    # ``verified`` stays the boolean the rest of the code reads and is True
+    # exactly when review_status is verified or edited.
+    review_status: Mapped[str] = mapped_column(
+        String(16), default="pending", server_default="pending", nullable=False
+    )
+    verified_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Why an item was edited or rejected (staff-entered, shown in review).
+    review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The extracted values before a human edit, kept for provenance.
+    original_values: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Natural key of the extraction within its document (hash of kind, label,
+    # value, unit, date). Unique per document so re-ingestion is idempotent.
+    extraction_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     source_document: Mapped["Document"] = relationship(
         back_populates="clinical_items"
@@ -491,3 +560,284 @@ class SummaryEval(TimestampMixin, Base):
     # How the scores were produced, e.g. "deterministic v1" or a judge model.
     method: Mapped[str | None] = mapped_column(String(64), nullable=True)
     details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Hospital model: facility, department, staff assignment (FHIR: Organization,
+# HealthcareService/Location, PractitionerRole). Owned by the platform layer.
+# ---------------------------------------------------------------------------
+class ReviewStatus(str, enum.Enum):
+    """Human review state of an extracted ClinicalItem."""
+
+    pending = "pending"
+    verified = "verified"
+    edited = "edited"
+    rejected = "rejected"
+
+
+class StaffRoleContext(str, enum.Enum):
+    """The role a user plays at a facility/department (PractitionerRole)."""
+
+    reception = "reception"
+    doctor = "doctor"
+    nurse = "nurse"
+    records = "records"
+    admin = "admin"
+
+
+class Facility(TimestampMixin, Base):
+    """A hospital or health facility (tenant boundary for patient access)."""
+
+    __tablename__ = "facilities"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Short code used in generated UHIDs and token labels, e.g. "GGH".
+    code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    # ABDM Health Facility Registry id, when the facility is registered.
+    hfr_id: Mapped[str | None] = mapped_column(
+        String(64), unique=True, nullable=True
+    )
+    state: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    district: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # IANA zone used to decide what "today" means for the OPD queue.
+    timezone: Mapped[str] = mapped_column(
+        String(64), default="Asia/Kolkata", server_default="Asia/Kolkata",
+        nullable=False,
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+
+
+class Department(TimestampMixin, Base):
+    """An OPD department / service within a facility (e.g. General Medicine)."""
+
+    __tablename__ = "departments"
+    __table_args__ = (
+        UniqueConstraint("facility_id", "code", name="uq_departments_facility_code"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    facility_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    # Prefix printed on token slips, e.g. "MED" -> "MED-012".
+    token_prefix: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+
+
+class StaffAssignment(TimestampMixin, Base):
+    """Links a user to a facility (and optionally a department) in a role.
+
+    Patient access is scoped by these rows (app.core.scoping): a user sees only
+    patients of facilities they hold an active assignment at.
+    """
+
+    __tablename__ = "staff_assignments"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "facility_id",
+            "department_id",
+            "role_context",
+            name="uq_staff_assignments_user_scope_role",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    facility_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    department_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("departments.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
+    role_context: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+
+
+# Hospital UHID/MRN is unique within a facility (NULLs are allowed and distinct).
+Index(
+    "uq_patients_facility_uhid",
+    Patient.facility_id,
+    Patient.uhid,
+    unique=True,
+)
+
+
+# ---------------------------------------------------------------------------
+# OPD visit + token queue (FHIR: Appointment/EpisodeOfCare-lite). One row per
+# patient registration for a department on a day.
+# ---------------------------------------------------------------------------
+class VisitStatus(str, enum.Enum):
+    waiting = "waiting"
+    called = "called"
+    in_consult = "in_consult"
+    done = "done"
+    no_show = "no_show"
+    cancelled = "cancelled"
+
+
+VISIT_STATUS_VALUES = tuple(s.value for s in VisitStatus)
+
+
+class Visit(TimestampMixin, Base):
+    __tablename__ = "visits"
+    __table_args__ = (
+        UniqueConstraint(
+            "department_id",
+            "visit_date",
+            "token_number",
+            name="uq_visits_department_day_token",
+        ),
+        CheckConstraint(
+            "status IN ('waiting','called','in_consult','done','no_show','cancelled')",
+            name="ck_visits_status",
+        ),
+        Index("ix_visits_department_day_status", "department_id", "visit_date", "status"),
+        # At most one live visit per patient per department per day.
+        Index(
+            "uq_visits_patient_department_day_active",
+            "patient_id",
+            "department_id",
+            "visit_date",
+            unique=True,
+            postgresql_where=text("status IN ('waiting','called','in_consult')"),
+            sqlite_where=text("status IN ('waiting','called','in_consult')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    patient_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patients.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    facility_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    department_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("departments.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    visit_date: Mapped[date] = mapped_column(Date, nullable=False)
+    token_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_label: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), default="waiting", server_default="waiting", nullable=False
+    )
+    # walk_in | scan_share | import | appointment
+    source: Mapped[str] = mapped_column(
+        String(16), default="walk_in", server_default="walk_in", nullable=False
+    )
+    # External token reference (e.g. ABDM Scan and Share token id).
+    external_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    complaint: Mapped[str | None] = mapped_column(Text, nullable=True)
+    assigned_doctor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+    encounter_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("encounters.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # Staff override of the suggested order: lower sorts first. Never derived
+    # from the triage score and never shown to patients.
+    manual_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    priority_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # One timestamp per state change.
+    checked_in_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    called_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    consult_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    no_show_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    patient: Mapped["Patient"] = relationship()
+    department: Mapped["Department"] = relationship()
+
+
+class TokenCounter(Base):
+    """Per-department, per-day token sequence. Allocated with an atomic upsert
+    (INSERT .. ON CONFLICT DO UPDATE .. RETURNING), so two receptionists can
+    never receive the same token number."""
+
+    __tablename__ = "token_counters"
+
+    department_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("departments.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    counter_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    last_value: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class FacilityCounter(Base):
+    """Named per-facility sequences (currently ``uhid``), same upsert scheme."""
+
+    __tablename__ = "facility_counters"
+
+    facility_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("facilities.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_value: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+# Re-ingestion idempotency backstop: one row per natural key per document.
+Index(
+    "uq_clinical_items_document_extraction_key",
+    ClinicalItem.source_document_id,
+    ClinicalItem.extraction_key,
+    unique=True,
+)
