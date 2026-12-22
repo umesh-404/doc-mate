@@ -15,6 +15,8 @@ const apiProxyTarget = process.env.API_PROXY_TARGET?.replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // A second build (the real-backend e2e run) can live beside the default one.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
   poweredByHeader: false,
   async rewrites() {
