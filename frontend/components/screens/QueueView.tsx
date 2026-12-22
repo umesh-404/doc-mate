@@ -152,7 +152,8 @@ export function VisitActions({
       {rest.length > 0 ? (
         <Menu.Root>
           <Menu.Trigger
-            aria-label={t(m.visit.moreActions, { token: label })}
+            // The accessible name starts with the visible word (WCAG 2.5.3).
+            aria-label={main ? t(m.visit.moreActions, { token: label }) : `${m.visit.change}: ${t(m.visit.moreActions, { token: label })}`}
             className="inline-flex min-h-target h-8 items-center gap-1 rounded-control border border-transparent px-2 text-dense text-ink-2 hover:bg-sunken hover:text-ink data-popup-open:bg-sunken pointer-coarse:h-control"
           >
             {main ? null : m.visit.change}

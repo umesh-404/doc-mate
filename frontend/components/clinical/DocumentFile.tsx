@@ -75,7 +75,13 @@ export function DocumentFile({
           <p className="p-3 text-dense">{m.citation.pdfFallback}</p>
         </object>
       ) : isImage ? (
-        <div className="max-h-[70vh] overflow-auto rounded-card border border-line bg-sunken">
+        // Focusable so keyboard users can scroll a zoomed page.
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={label}
+          className="max-h-[70vh] overflow-auto rounded-card border border-line bg-sunken focus-visible:outline-2 focus-visible:outline-focus"
+        >
           <div className="relative" style={{ width: `${zoom * 100}%` }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt={label} className="block h-auto w-full" />

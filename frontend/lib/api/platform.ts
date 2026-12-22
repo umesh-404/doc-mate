@@ -269,7 +269,8 @@ export function assignVisit(id: string, doctorId: string | null): Promise<Visit>
 
 export function getWorklist(params: { date?: string; includeFinished?: boolean } = {}): Promise<Visit[]> {
   const q = new URLSearchParams({ include_unassigned: "true" });
-  if (params.date) q.set("date", params.date);
+  // The API takes an ISO date; omitted means today in the facility's time zone.
+  if (params.date && params.date !== "today") q.set("date", params.date);
   if (params.includeFinished) q.set("include_finished", "true");
   return apiJson<Visit[]>(`/visits/worklist?${q.toString()}`);
 }
@@ -279,7 +280,8 @@ export function getDepartmentQueue(
   params: { date?: string; status?: VisitStatus[]; order?: "token" | "suggested"; limit?: number; offset?: number } = {},
 ): Promise<QueuePage> {
   const q = new URLSearchParams();
-  if (params.date) q.set("date", params.date);
+  // The API takes an ISO date; omitted means today in the facility's time zone.
+  if (params.date && params.date !== "today") q.set("date", params.date);
   for (const s of params.status ?? []) q.append("status", s);
   q.set("order", params.order ?? "token");
   q.set("limit", String(params.limit ?? 200));
