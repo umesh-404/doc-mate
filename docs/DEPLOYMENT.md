@@ -206,7 +206,7 @@ repository's release workflow so only images it signed are deployed.
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `ci.yml` | push to main, PRs | ruff; `alembic upgrade head` + `alembic check` and pytest against `pgvector/pgvector:pg17`; frontend lint, typecheck, test, build; pip-audit; npm audit; gitleaks history scan; Trivy config/dependency scan; image build + Trivy image scan |
+| `ci.yml` | push to main, PRs | ruff; `alembic upgrade head` + `alembic check` and pytest against `pgvector/pgvector:pg17`; frontend lint, typecheck, test, build; the real-stack Playwright run (pgvector service, migrations and seeds, uvicorn with `JOB_QUEUE_MODE=eager`, SeaweedFS for uploads, the Next standalone server, report and traces uploaded on failure); pip-audit; npm audit; gitleaks history scan; Trivy config/dependency scan; image build + Trivy image scan |
 | `release.yml` | CI succeeded on a push to main | builds `docmate-{api,worker,web,caddy,postgres}`, pushes `:<sha>` and `:main` to GHCR, Trivy scan, SPDX SBOM, keyless cosign signature and SBOM attestation, build provenance |
 | `deploy.yml` | Release succeeded, or manual (`sha`, `deploy`/`rollback`) | waits for approval on the `production` environment, joins the tailnet, streams `deploy/` to the server's forced command which runs `deploy.sh <sha>` |
 
