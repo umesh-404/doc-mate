@@ -131,7 +131,25 @@ sign in but may only call `/auth/me`, `/auth/logout`, `/auth/refresh`,
 
 There are three roles: `reception` (R), `doctor` (D) and `admin` (A).
 Admin is an **account and oversight** role. It has no access to patient
-clinical content.
+clinical content (summaries, documents, clinical items, consult notes,
+search, FHIR export).
+
+**Documented exception: OPD front-desk operations.** By the owner's
+decision, admin keeps access to the front-desk routes of any facility it is
+assigned to, so a hospital administrator can run or cover the registration
+desk and the queue:
+
+| Route | What admin sees |
+|---|---|
+| `GET /departments/{id}/queue` | token, patient name, age/sex, UHID, visit reason |
+| `POST /patients/duplicate-check` | candidate names, date of birth, last 4 digits of phone |
+| `POST /visits`, `GET /visits/{id}`, visit status/priority/assign, CSV token import | visit records of the facility |
+| `GET /visits/worklist` | the doctor worklist of the facility |
+
+Limits that still apply: facility scoping (only facilities in the admin's
+active staff assignments), no access to any clinical content listed above,
+and no access to break-glass. Hospitals that do not want this can avoid assigning admin
+accounts to facilities; access then returns 404 for every patient-facing route.
 
 Every route declares exactly one action through `require_action(...)`,
 defined in `app/core/authz.py`:

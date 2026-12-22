@@ -97,6 +97,11 @@ Controls checked and found sound (with tests where cheap):
    ABHA lookup denies admin. It was left unchanged because the platform
    contract documents it. Choose either to remove admin from these routes,
    or to state the exception in the matrix.
+
+   **Decision (owner): allow and document.** The exception is written into
+   the role matrix in `docs/api/auth-admin.md` ("Documented exception: OPD
+   front-desk operations"). Follow-up: audit rows for queue, duplicate-check
+   and visit reads, and admin self-assignment, so this access is traceable.
 2. **Hospital routes use `require_role`, not `require_action`.** These are
    `hospitals`, `visits` and `queue`. The matrix test accepts both, but these
    roles are not in POLICY or the matrix table.
