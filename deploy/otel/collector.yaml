@@ -5,6 +5,7 @@
 #   otlp            traces/metrics/logs pushed by api and worker (OTLP/HTTP :4318)
 #   file_log/docker  every container's stdout/stderr (json-file driver)
 #   file_log/caddy   Caddy access log (query strings already stripped by Caddy)
+#   file_log/host    host auth.log and auditd log (CERT-In 180-day log retention)
 #   prometheus      node-exporter, cadvisor, postgres-exporter, caddy, collector
 #   sql_query       job-queue depth and oldest-job age from Procrastinate tables
 # Output
@@ -105,6 +106,16 @@ receivers:
         parse_from: body
         parse_to: attributes
         on_error: send_quiet
+
+  file_log/host:
+    include:
+      - /var/log/host/auth.log
+      - /var/log/host/audit/audit.log
+    start_at: end
+    storage: file_storage/checkpoints
+    include_file_name: true
+    resource:
+      service.name: host
 
   prometheus:
     config:
@@ -262,6 +273,6 @@ service:
       processors: [memory_limiter, resource/host]
       exporters: [otlp_http/openobserve]
     logs:
-      receivers: [otlp, file_log/docker, file_log/caddy]
+      receivers: [otlp, file_log/docker, file_log/caddy, file_log/host]
       processors: [memory_limiter, resource/host, transform/phi_body, redaction/phi]
       exporters: [otlp_http/openobserve]

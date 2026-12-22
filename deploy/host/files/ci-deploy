@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# /srv/docmate/bin/ci-deploy - forced command for the CI deploy key.
+#
+# authorized_keys entry for the deploy user (provision.sh writes it):
+#   restrict,command="/srv/docmate/bin/ci-deploy" ssh-ed25519 AAAA... ci-deploy
+#
+# The key can do exactly three things, whatever the client asks for:
+#   deploy <40-hex-sha>   stdin = gzip tarball of the repo's deploy/ directory
+#   rollback              redeploy the previous release
+#   status                print current and previous release SHAs
+set -Eeuo pipefail
+
+ROOT=/srv/docmate
+read -r -a argv <<<"${SSH_ORIGINAL_COMMAND:-}"
+
+case "${argv[0]:-}" in
+  deploy)
+    sha="${argv[1]:-}"
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "deploy needs a full commit SHA" >&2; exit 2; }
+    dest="$ROOT/releases/$sha"
+    tmp="$(mktemp -d "$ROOT/releases/.incoming.XXXXXX")"
+    trap 'rm -rf -- "$tmp"' EXIT
+    # Bounded, no absolute paths or "..", no ownership/permission surprises.
+    head -c 50000000 | tar -xz -C "$tmp" --no-same-owner --no-same-permissions --no-overwrite-dir
+    [[ -x "$tmp/deploy.sh" && -f "$tmp/compose.prod.yml" ]] || { echo "bundle is not a deploy/ directory" >&2; exit 2; }
+    rm -rf -- "$dest"
+    mv "$tmp" "$dest"
+    trap - EXIT
+    exec "$dest/deploy.sh" "$sha"
+    ;;
+  rollback)
+    prev="$(cat "$ROOT/state/previous_sha" 2>/dev/null || true)"
+    [[ -n "$prev" && -x "$ROOT/releases/$prev/deploy.sh" ]] || { echo "no previous release recorded" >&2; exit 1; }
+    exec "$ROOT/releases/$prev/deploy.sh" "$prev" --no-rollback
+    ;;
+  status)
+    echo "current:  $(cat "$ROOT/state/current_sha" 2>/dev/null || echo none)"
+    echo "previous: $(cat "$ROOT/state/previous_sha" 2>/dev/null || echo none)"
+    ;;
+  *)
+    echo "allowed commands: deploy <sha> | rollback | status" >&2
+    exit 2
+    ;;
+esac

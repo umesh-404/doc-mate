@@ -392,6 +392,8 @@ services:
       - ./otel/collector.yaml:/etc/otelcol/collector.yaml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - ${DATA_ROOT:-/srv/docmate/data}/logs/caddy:/var/log/caddy:ro
+      - /var/log/auth.log:/var/log/host/auth.log:ro
+      - /var/log/audit:/var/log/host/audit:ro
       - ${DATA_ROOT:-/srv/docmate/data}/otelcol:/var/lib/otelcol
     networks:
       - obs
