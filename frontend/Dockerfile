@@ -14,6 +14,11 @@
 
 # node:24.24.0-trixie-slim (Node 24 LTS). Bump tag and digest together.
 ARG NODE_IMAGE=node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+# The runtime is plain debian:trixie-slim, the same base layer the node image
+# is built on, plus the node binary only: npm, corepack, yarn and the C
+# headers (about 30 MB) are build tools the server never runs. Bump together
+# with NODE_IMAGE so both stay on the same Debian release.
+ARG RUNTIME_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 # ----------------------------- deps ------------------------------------------
 FROM ${NODE_IMAGE} AS deps
@@ -35,7 +40,15 @@ RUN npm run build \
     && test -f .next/standalone/server.js
 
 # ----------------------------- runtime ---------------------------------------
-FROM ${NODE_IMAGE} AS runtime
+FROM ${NODE_IMAGE} AS node
+
+FROM ${RUNTIME_IMAGE} AS runtime
+# node needs only glibc, libstdc++ and libgcc_s, all in debian:trixie-slim.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+# Same unprivileged user as the official node image (uid/gid 1000).
+RUN groupadd --gid 1000 node \
+    && useradd --uid 1000 --gid node --no-create-home --shell /usr/sbin/nologin node \
+    && node --version
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -49,7 +62,7 @@ COPY --from=builder --chown=root:root /app/.next/static ./.next/static
 # production it is a tmpfs mount, this directory is only the mount point.
 RUN mkdir -p .next/cache && chown 1000:1000 .next/cache
 
-# 1000 is the `node` user shipped in the official image.
+# The `node` user created above (uid 1000, as in the official image).
 USER 1000:1000
 EXPOSE 3000
 

@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
   // A second build (the real-backend e2e run) can live beside the default one.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   reactStrictMode: true,
+  // The app uses no next/image, so the image optimizer never runs. Keep
+  // sharp and its libvips binaries (about 45 MB for glibc, musl and wasm)
+  // out of the standalone trace, and never try to optimize.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    "*": ["**/node_modules/sharp/**/*", "**/node_modules/@img/**/*"],
+  },
   poweredByHeader: false,
   async rewrites() {
     if (!apiProxyTarget) return [];
