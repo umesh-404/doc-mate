@@ -58,6 +58,7 @@ export function FeedbackScreen() {
             <h2 id="fb-latest" className="text-h3">
               {m.feedbackStats.latest}
             </h2>
+            <p className="text-dense text-ink-2">{m.feedbackStats.notesPrivate}</p>
             <Latest rows={stats.data.latest} kindLabel={kindLabel} sectionLabel={sectionLabel} />
           </section>
         </div>
@@ -67,7 +68,7 @@ export function FeedbackScreen() {
 }
 
 function total(s: FeedbackStats): number {
-  return s.byKind.reduce((a, r) => a + r.count, 0);
+  return s.total;
 }
 
 /** Ranked horizontal bars: one hue, <= 24px thick, 4px rounded tip, square at the baseline. */
@@ -144,7 +145,7 @@ function Latest({
                   <span className="ml-1 text-micro text-ink-3">#{r.item_index + 1}</span>
                 ) : null}
               </TD>
-              <TD className="max-w-[32rem] text-ink-2">{r.note ?? "—"}</TD>
+              <TD className="text-ink-2">{r.has_note ? m.feedbackStats.hasNote : "—"}</TD>
             </TR>
           ))}
         </TBody>

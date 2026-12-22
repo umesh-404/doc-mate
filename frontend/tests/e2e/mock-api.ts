@@ -133,7 +133,11 @@ export async function mockApi(page: Page, role: Role): Promise<MockLog> {
       return json(route, 201, { user: { ...fx.adminUsers[1]!, id: "u-new", ...b, must_change_password: true, mfa_enabled: false, last_login_at: null }, temporary_password: "plum-orbit-ledger-4821" });
     }
     if (path === "/admin/feedback") return json(route, 200, fx.feedbackStats);
-    if (/^\/departments\/[^/]+\/display-tokens$/.test(path)) return json(route, 201, { id: "dt-1", token: "tok-demo", url_path: "/display/tok-demo", expires_at: "2027-06-22T00:00:00Z" });
+    if (/^\/departments\/[^/]+\/display-tokens$/.test(path)) {
+      if (method === "GET") return json(route, 200, [{ id: "dt-0", department_id: "dep-gen", label: "Hall A TV", created_at: "2026-12-01T00:00:00Z", expires_at: "2026-12-31T00:00:00Z", revoked_at: null, active: true }]);
+      return json(route, 201, { id: "dt-1", token: "tok-demo", url_path: "/display/tok-demo", expires_at: "2027-06-22T00:00:00Z", label: null });
+    }
+    if (/^\/display-tokens\/[^/]+$/.test(path)) return route.fulfill({ status: 204 });
 
     // Public waiting-room display.
     const dsp = /^\/display\/([^/]+)$/.exec(path);

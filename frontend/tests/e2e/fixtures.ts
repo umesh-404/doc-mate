@@ -179,7 +179,7 @@ export const observations = (items["d-lab-dec"] as { id: string; label: string; 
     reference_range: i.label === "HbA1c" ? { low: 4, high: 5.6, text: "4.0 - 5.6", source: "report" } : i.label === "Creatinine" ? { low: 0.6, high: 1.2, text: "0.6 - 1.2", source: "report" } : null,
     flag: i.label === "HbA1c" && i.value === "8.2" ? "H" : i.label === "Creatinine" && i.value === "1.3" ? "H" : null,
     verified: i.verified,
-    review_status: i.verified ? "confirmed" : "pending",
+    review_status: i.verified ? "verified" : "pending",
     confidence: i.confidence,
     source_document_id: i.source_document_id,
     citation: i.source_document_id === "d-lab-dec" ? { page: 1, bbox: [0.08, 0.3, 0.62, 0.36], quote: `${i.label} ${i.value}` } : null,
@@ -193,11 +193,20 @@ export const adminUsers = [
 ];
 
 export const feedbackStats = {
+  since: "2026-11-22T00:00:00Z",
+  facility_id: null,
+  total: 32,
   by_kind: { wrong: 4, missing: 7, unclear: 2, helpful: 19 },
-  by_section: { medications: 9, labs: 8, problems: 6, encounters: 5, complaint: 4 },
+  by_section: [
+    { section_key: "medications", total: 9, by_kind: { wrong: 2, missing: 4, unclear: 0, helpful: 3 } },
+    { section_key: "labs", total: 8, by_kind: { wrong: 2, missing: 1, unclear: 1, helpful: 4 } },
+    { section_key: "problems", total: 6, by_kind: { wrong: 0, missing: 1, unclear: 1, helpful: 4 } },
+    { section_key: "encounters", total: 5, by_kind: { wrong: 0, missing: 1, unclear: 0, helpful: 4 } },
+    { section_key: "complaint", total: 4, by_kind: { wrong: 0, missing: 0, unclear: 0, helpful: 4 } },
+  ],
   latest: [
-    { id: "fb1", created_at: "2026-12-21T10:12:00Z", kind: "missing", section_key: "medications", item_index: null, note: "Aspirin from the cardiology letter is not listed." },
-    { id: "fb2", created_at: "2026-12-20T09:40:00Z", kind: "wrong", section_key: "labs", item_index: 0, note: "Creatinine unit read as mmol/L." },
+    { id: "fb1", created_at: "2026-12-21T10:12:00Z", summary_id: "s1", facility_id: "f-1", kind: "missing", section_key: "medications", item_index: null, has_note: true },
+    { id: "fb2", created_at: "2026-12-20T09:40:00Z", summary_id: "s1", facility_id: "f-1", kind: "wrong", section_key: "labs", item_index: 0, has_note: false },
   ],
 };
 

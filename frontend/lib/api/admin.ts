@@ -68,18 +68,33 @@ export function verifyAuditChain(): Promise<AuditVerifyResult> {
 /* ---- waiting-room display tokens (CONTRACTS-W2) ---- */
 
 export interface DisplayTokenCreated {
+  id: string;
   token: string;
   url_path: string;
   expires_at: string;
-  /**
-   * TODO(contract): the contract revokes with `DELETE /display-tokens/{id}`
-   * but does not list `id` in the create response. Read it when present.
-   */
-  id?: string;
+  label: string | null;
 }
 
-export function createDisplayToken(departmentId: string): Promise<DisplayTokenCreated> {
-  return apiJson<DisplayTokenCreated>(`/departments/${enc(departmentId)}/display-tokens`, { method: "POST" });
+/** A listed link never carries its token (only its hash is stored). */
+export interface DisplayTokenRow {
+  id: string;
+  department_id: string;
+  label: string | null;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  active: boolean;
+}
+
+export function createDisplayToken(
+  departmentId: string,
+  body: { label?: string | null; expires_in_days?: number } = {},
+): Promise<DisplayTokenCreated> {
+  return apiJson<DisplayTokenCreated>(`/departments/${enc(departmentId)}/display-tokens`, { method: "POST", body });
+}
+
+export function listDisplayTokens(departmentId: string): Promise<DisplayTokenRow[]> {
+  return apiJson<DisplayTokenRow[]>(`/departments/${enc(departmentId)}/display-tokens`);
 }
 
 export function revokeDisplayToken(id: string): Promise<void> {
@@ -88,53 +103,44 @@ export function revokeDisplayToken(id: string): Promise<void> {
 
 /* ---- summary feedback statistics (CONTRACTS-W2) ---- */
 
+/**
+ * One feedback row as the admin report lists it. Admin is not a clinical
+ * role, so the API sends no note text and no patient identifiers, only
+ * whether a note exists.
+ */
 export interface FeedbackRow {
   id: string;
   created_at: string;
+  summary_id?: string;
+  facility_id?: string | null;
   kind: string;
   section_key: string;
   item_index: number | null;
-  note: string | null;
+  has_note: boolean;
 }
 
 export interface FeedbackStats {
+  total: number;
   byKind: { key: string; count: number }[];
   bySection: { key: string; count: number }[];
   latest: FeedbackRow[];
 }
 
 /**
- * TODO(contract): CONTRACTS-W2 says `GET /admin/feedback?since=` returns
- * "aggregate counts by kind and by section, plus the latest 50" without
- * naming the keys. This reads `by_kind`/`by_section` (or `kinds`/`sections`)
- * as either a `{key: count}` map or a `[{kind|section_key|key, count}]` list,
- * and `latest`/`recent`/`items` for the rows. Confirm against the API agent's
- * schema at merge and narrow this.
+ * `GET /admin/feedback` (docs/api/clinical.md): `by_kind` is a `{kind: n}`
+ * map; `by_section` is a list of `{section_key, total, by_kind}`.
  */
 export function normaliseFeedbackStats(raw: unknown): FeedbackStats {
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const counts = (v: unknown, keyNames: string[]): { key: string; count: number }[] => {
-    if (Array.isArray(v)) {
-      return v
-        .map((r) => {
-          const row = (r ?? {}) as Record<string, unknown>;
-          const key = keyNames.map((k) => row[k]).find((x) => typeof x === "string") as string | undefined;
-          const count = Number(row.count ?? row.n ?? 0);
-          return key ? { key, count: Number.isFinite(count) ? count : 0 } : null;
-        })
-        .filter((x): x is { key: string; count: number } => x !== null);
-    }
-    if (v && typeof v === "object") {
-      return Object.entries(v as Record<string, unknown>).map(([key, c]) => ({ key, count: Number(c) || 0 }));
-    }
-    return [];
-  };
-  const latestRaw = (obj.latest ?? obj.recent ?? obj.items ?? []) as unknown;
-  return {
-    byKind: counts(obj.by_kind ?? obj.kinds, ["kind", "key"]),
-    bySection: counts(obj.by_section ?? obj.sections, ["section_key", "section", "key"]),
-    latest: Array.isArray(latestRaw) ? (latestRaw as FeedbackRow[]) : [],
-  };
+  const byKindRaw = (obj.by_kind ?? {}) as Record<string, unknown>;
+  const byKind = Object.entries(byKindRaw).map(([key, n]) => ({ key, count: Number(n) || 0 }));
+  const bySection = (Array.isArray(obj.by_section) ? obj.by_section : [])
+    .map((r) => r as { section_key?: unknown; total?: unknown })
+    .filter((r) => typeof r.section_key === "string")
+    .map((r) => ({ key: r.section_key as string, count: Number(r.total) || 0 }));
+  const latest = (Array.isArray(obj.latest) ? obj.latest : []) as FeedbackRow[];
+  const total = typeof obj.total === "number" ? obj.total : byKind.reduce((a, r) => a + r.count, 0);
+  return { total, byKind, bySection, latest };
 }
 
 export async function getFeedbackStats(since?: string): Promise<FeedbackStats> {

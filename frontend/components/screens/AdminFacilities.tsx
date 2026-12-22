@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, MonitorPlay, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +13,7 @@ import { EmptyState, QueryErrorState } from "@/components/ui/States";
 import { StatusTag } from "@/components/ui/StatusTag";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/Table";
 import { useToast } from "@/components/ui/Toast";
-import { createDisplayToken, revokeDisplayToken, type DisplayTokenCreated } from "@/lib/api/admin";
+import { createDisplayToken, listDisplayTokens, revokeDisplayToken, type DisplayTokenCreated } from "@/lib/api/admin";
 import { ApiError } from "@/lib/api/client";
 import { createDepartment, createFacility, updateDepartment, type Department, type Facility } from "@/lib/api/platform";
 import { formatDateTime } from "@/lib/format";
@@ -384,6 +384,7 @@ function DisplayTokenDialog({ department, onClose }: { department: Department | 
           </div>
         ) : null}
         {revoked ? <p role="status" className="text-dense text-ink-2">{m.displayTokens.revoked}</p> : null}
+        {department ? <ActiveLinks departmentId={department.id} refreshKey={issued?.id ?? ""} /> : null}
         <div className="flex justify-end gap-2 border-t border-line pt-4">
           <Button onClick={close}>{m.common.close}</Button>
           {!issued || revoked ? (
@@ -410,5 +411,60 @@ function DisplayTokenDialog({ department, onClose }: { department: Department | 
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Links already issued for this department (never their tokens), each revocable. */
+function ActiveLinks({ departmentId, refreshKey }: { departmentId: string; refreshKey: string }) {
+  const { m, t, tag } = useI18n();
+  const { notify } = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const links = useQuery({
+    queryKey: ["display-tokens", departmentId, refreshKey],
+    queryFn: () => listDisplayTokens(departmentId),
+  });
+  const active = (links.data ?? []).filter((l) => l.active);
+  return (
+    <section aria-labelledby="dt-active" className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 id="dt-active" className="text-h3">
+        {m.displayTokens.active}
+      </h3>
+      {links.isPending ? <SkeletonText lines={2} /> : null}
+      {links.data && active.length === 0 ? <p className="text-dense text-ink-2">{m.displayTokens.none}</p> : null}
+      {active.length > 0 ? (
+        <ul className="divide-y divide-line rounded-card border border-line">
+          {active.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-dense font-medium">{l.label ?? m.displayTokens.unnamed}</p>
+                <p className="text-micro text-ink-3">
+                  {t(m.displayTokens.issued, { time: formatDateTime(l.created_at, tag) })} ·{" "}
+                  {t(m.displayTokens.expires, { time: formatDateTime(l.expires_at, tag) })}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="quiet"
+                busy={busy === l.id}
+                onClick={async () => {
+                  setBusy(l.id);
+                  try {
+                    await revokeDisplayToken(l.id);
+                    notify(m.displayTokens.revoked);
+                    await links.refetch();
+                  } catch {
+                    notify(m.facilities.errors.generic);
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                {m.displayTokens.revoke}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

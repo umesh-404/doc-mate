@@ -99,8 +99,9 @@ describe("two-step sign-in", () => {
 });
 
 describe("feedback statistics reader", () => {
-  it("accepts count maps and count lists", () => {
-    expect(normaliseFeedbackStats({ by_kind: { wrong: 3, helpful: 1 }, by_section: [{ section_key: "labs", count: 2 }], latest: [] })).toEqual({
+  it("reads the kind map and the section list", () => {
+    expect(normaliseFeedbackStats({ total: 4, by_kind: { wrong: 3, helpful: 1 }, by_section: [{ section_key: "labs", total: 2, by_kind: {} }], latest: [] })).toEqual({
+      total: 4,
       byKind: [
         { key: "wrong", count: 3 },
         { key: "helpful", count: 1 },

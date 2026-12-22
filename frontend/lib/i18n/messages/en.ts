@@ -769,6 +769,10 @@ const en = {
     preview: "Open screen",
     revoke: "Revoke link",
     revoked: "Link revoked. The screen stops updating.",
+    active: "Links in use",
+    none: "No links in use.",
+    unnamed: "Unnamed screen",
+    issued: "Issued {time}",
   },
   auditVerify: {
     intro: "Every access to patient data is logged. The log is chained so that any edit or deletion is detectable.",
@@ -791,7 +795,7 @@ const en = {
     },
     byKind: "By kind",
     bySection: "By section",
-    latest: "Latest notes",
+    latest: "Latest feedback",
     noNotes: "No notes in this period.",
     empty: "No feedback in this period.",
     kind: "Kind",
@@ -805,6 +809,8 @@ const en = {
       encounters: "Visits",
       flags: "Alerts",
     },
+    hasNote: "Note written",
+    notesPrivate: "Note text is not shown here: it can contain clinical details. Doctors' notes stay with the summary.",
   },
   mfa: {
     title: "Two-step sign-in",
