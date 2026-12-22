@@ -51,7 +51,9 @@ from app.workers.queue_app import queue_app  # noqa: E402
 
 @pytest.fixture()
 def queue_mode(monkeypatch):
-    monkeypatch.setenv("JOB_QUEUE_MODE", "procrastinate")
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "job_queue_mode", "procrastinate")
 
 
 def run_worker(queues=("ocr", "embed", "llm", "maintenance"), rounds: int = 5) -> None:

@@ -26,6 +26,10 @@ from sqlalchemy.pool import StaticPool
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
+# Jobs run in-process right after commit. JOB_QUEUE_MODE is read by the cached
+# Settings, so it must be set before anything imports app.core.config.
+os.environ.setdefault("JOB_QUEUE_MODE", "eager")
+
 
 @compiles(JSONB, "sqlite")
 def _jsonb_as_json(type_, compiler, **kw):  # pragma: no cover - DDL shim

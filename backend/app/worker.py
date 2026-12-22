@@ -2,7 +2,7 @@
 
 Runs the Procrastinate worker for the document pipeline and summaries.
 
-Environment: WORKER_CONCURRENCY (default 2), WORKER_QUEUES (default
+Settings (app.core.config): WORKER_CONCURRENCY (default 2), WORKER_QUEUES (default
 ``ocr,llm,embed,maintenance``) and the rest in app.workers.settings. The
 schema must already be migrated (``alembic upgrade head``).
 

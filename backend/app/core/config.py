@@ -89,6 +89,9 @@ class Settings(BaseSettings):
     rate_limit_mfa: str = "5/minute"
     rate_limit_llm: str = "20/minute"
     rate_limit_lookup: str = "30/minute"
+    # Per client IP on the public waiting-room display (GET /display/{token}).
+    # A TV polling every 5 s uses 12/minute; several screens can share a NAT.
+    rate_limit_display: str = "120/minute"
 
     # Uploads -------------------------------------------------------------------
     max_upload_mb: int = 25
@@ -123,6 +126,25 @@ class Settings(BaseSettings):
     #                            caller supplies a break-glass reason.
     #   "off"                  — skip the check entirely (no audit row).
     consent_enforcement: str = "audit_only"
+
+    # Job queue and workers (app.workers.settings reads these) --------------
+    # Jobs one worker process runs at once (minimum 1).
+    worker_concurrency: int = 2
+    # Comma-separated queues a worker consumes; empty means all of
+    # ocr,llm,embed,maintenance. Unknown names are ignored.
+    worker_queues: str = ""
+    # "procrastinate" (Postgres queue + worker process) or "eager" (run jobs
+    # in-process right after commit; tests and SQLite). Empty: eager on
+    # SQLite, procrastinate otherwise.
+    job_queue_mode: str = ""
+    # Retries after the first attempt.
+    job_max_retries: int = 3
+    # Exponential backoff base in seconds: retry n waits base**n (minimum 1).
+    job_backoff_base: int = 4
+    # A document "processing" this long with no live job is re-queued.
+    stuck_job_minutes: int = 15
+    # Summaries pre-generated for the next N waiting patients (0 disables).
+    summary_pregen_ahead: int = 3
 
     # Object storage (S3-compatible) ----------------------------------------
     s3_endpoint: str = "http://localhost:9000"

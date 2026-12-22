@@ -41,6 +41,13 @@ from app.db.models import (  # noqa: E402
 )
 from app.db.session import get_db  # noqa: E402
 
+# Settings may have been built before the setdefault above (another module
+# imported app.core.config first); make the eager default stick either way.
+from app.core.config import settings as _settings  # noqa: E402
+
+if not _settings.job_queue_mode:
+    _settings.job_queue_mode = "eager"
+
 BACKEND = Path(__file__).resolve().parents[1]
 PG_URL = os.environ.get("PLATFORM_TEST_DATABASE_URL")
 

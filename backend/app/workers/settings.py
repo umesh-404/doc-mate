@@ -1,7 +1,8 @@
-"""Job-queue settings, read from the environment.
+"""Job-queue settings.
 
-These live here (not in app.core.config) until they are folded into the
-central Settings class:
+The values live in :class:`app.core.config.Settings` (same environment
+variable names as before); this module keeps the small accessors the worker
+code uses, applying the minimums and the auto queue mode.
 
 WORKER_CONCURRENCY     jobs a worker process runs at once (default 2)
 WORKER_QUEUES          comma-separated queues a worker consumes
@@ -21,48 +22,43 @@ SUMMARY_PREGEN_AHEAD   summaries pre-generated for the next N waiting
 
 from __future__ import annotations
 
-import os
+from app.core.config import settings
 
 QUEUES = ("ocr", "llm", "embed", "maintenance")
 
 
-def _int(name: str, default: int, minimum: int = 0) -> int:
-    try:
-        return max(minimum, int(os.environ.get(name, default)))
-    except (TypeError, ValueError):
-        return default
+def _at_least(value: int, minimum: int) -> int:
+    return max(minimum, int(value))
 
 
 def worker_concurrency() -> int:
-    return _int("WORKER_CONCURRENCY", 2, minimum=1)
+    return _at_least(settings.worker_concurrency, 1)
 
 
 def worker_queues() -> list[str]:
-    raw = os.environ.get("WORKER_QUEUES", "")
+    raw = settings.worker_queues or ""
     chosen = [q.strip() for q in raw.split(",") if q.strip()]
     return [q for q in chosen if q in QUEUES] or list(QUEUES)
 
 
 def max_retries() -> int:
-    return _int("JOB_MAX_RETRIES", 3)
+    return _at_least(settings.job_max_retries, 0)
 
 
 def backoff_base() -> int:
-    return _int("JOB_BACKOFF_BASE", 4, minimum=1)
+    return _at_least(settings.job_backoff_base, 1)
 
 
 def stuck_minutes() -> int:
-    return _int("STUCK_JOB_MINUTES", 15, minimum=1)
+    return _at_least(settings.stuck_job_minutes, 1)
 
 
 def pregen_ahead() -> int:
-    return _int("SUMMARY_PREGEN_AHEAD", 3)
+    return _at_least(settings.summary_pregen_ahead, 0)
 
 
 def queue_mode() -> str:
-    mode = os.environ.get("JOB_QUEUE_MODE", "").strip().lower()
+    mode = (settings.job_queue_mode or "").strip().lower()
     if mode in ("eager", "procrastinate"):
         return mode
-    from app.core.config import settings
-
     return "eager" if settings.database_url.startswith("sqlite") else "procrastinate"
