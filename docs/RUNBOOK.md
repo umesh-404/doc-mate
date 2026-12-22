@@ -385,7 +385,9 @@ Details and legal sources: [COMPLIANCE.md](COMPLIANCE.md).
   the service, so records purged since the backup are purged again.
 - **Bucket lifecycle.** The documents bucket is versioned: a delete only adds
   a delete marker. Keep a lifecycle rule that expires non-current versions,
-  and one on `deleted/` in the offsite bucket, within the backup retention.
+  within the backup retention. The offsite `deleted/<date>/` folders are
+  purged by `objects-sync.sh` itself after `DELETED_RETENTION_DAYS`
+  (default 35, in `backup.env`), so that side needs no provider lifecycle rule.
 - **Erasure requests** are logged by reception and decided by the grievance
   officer in **Admin, Data requests**. The record is restricted at once and
   purged at the end of retention; a legal hold stops the purge.

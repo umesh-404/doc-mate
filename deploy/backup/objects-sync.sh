@@ -44,3 +44,28 @@ write_metric docmate_objects_sync \
   "# TYPE docmate_objects_sync_duration_seconds gauge" \
   "docmate_objects_sync_duration_seconds $((end - start))"
 log "object sync done in $((end - start))s"
+
+# Erased and retention-purged documents must not live on in deleted/<date>/.
+# Remove dated folders older than DELETED_RETENTION_DAYS (keep it no longer
+# than the database backup retention; see docs/COMPLIANCE.md, F19).
+keep_days="${DELETED_RETENTION_DAYS:-35}"
+[[ "$keep_days" =~ ^[0-9]+$ ]] || die "DELETED_RETENTION_DAYS must be a whole number of days"
+cutoff="$(date -u -d "-${keep_days} days" +%Y-%m-%d)"
+rclone_dst() {
+  docker run --rm --read-only --network bridge \
+    --security-opt no-new-privileges:true --cap-drop ALL \
+    --env-file "$BACKUP_ENV" --tmpfs /tmp:size=64m \
+    "$RCLONE_IMAGE" "$@"
+}
+pruned=0
+while IFS= read -r dir; do
+  day="${dir%/}"
+  # Only touch folders this script created (YYYY-MM-DD); string order is date order.
+  [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || continue
+  if [[ "$day" < "$cutoff" ]]; then
+    log "purging dst:$DST_BUCKET/deleted/$day (older than $keep_days days)"
+    rclone_dst purge "dst:$DST_BUCKET/deleted/$day" --s3-no-check-bucket
+    pruned=$((pruned + 1))
+  fi
+done < <(rclone_dst lsf --dirs-only "dst:$DST_BUCKET/deleted/" --s3-no-check-bucket 2>/dev/null || true)
+log "pruned $pruned deleted/ folder(s)"

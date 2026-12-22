@@ -137,9 +137,10 @@ hospital's notice should say so. After any restore, run
 `python -m app.cli retention` before reopening the service, so expired
 records do not come back. The documents bucket is versioned and the offsite
 sync keeps deleted objects under `deleted/<date>/` (RUNBOOK section 5): add a
-lifecycle rule with **NoncurrentVersionExpiration** on the primary bucket and
-an expiry rule on `deleted/` in the offsite bucket, no longer than the backup
-retention, or purged files survive indefinitely (F19).
+lifecycle rule with **NoncurrentVersionExpiration** on the primary bucket, no
+longer than the backup retention, or purged files survive indefinitely (F19).
+The offsite `deleted/<date>/` folders are purged by `objects-sync.sh` after
+`DELETED_RETENTION_DAYS` (default 35).
 
 **The daily job.** Procrastinate task `docmate.retention_purge`, periodic at
 02:17 on the `maintenance` queue. Run it by hand with
