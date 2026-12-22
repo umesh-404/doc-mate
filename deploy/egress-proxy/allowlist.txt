@@ -11,6 +11,6 @@ api.sarvam.ai
 
 # Object storage: the host of S3_ENDPOINT in app.env. Replace this line when
 # the provider is not AWS S3 in ap-south-1 (the leading dot also covers the
-# bare host and virtual-hosted bucket names). A missing entry fails closed:
-# uploads and file views return 502 until the host is listed.
+# bare host and virtual-hosted bucket names). deploy.sh refuses to deploy
+# when the S3_ENDPOINT host is not covered (scripts/check-egress-allowlist.sh).
 .s3.ap-south-1.amazonaws.com

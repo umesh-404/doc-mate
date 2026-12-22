@@ -95,6 +95,13 @@ fi
 log "decrypting secrets into ${SECRETS_DIR:-/run/docmate/secrets}"
 "$RELEASE_DIR/scripts/decrypt-secrets.sh"
 
+# The api and worker reach object storage only through egress-proxy. A storage
+# host missing from the allow-list would pass the deploy and then fail every
+# upload with 502, so refuse to deploy instead.
+"$RELEASE_DIR/scripts/check-egress-allowlist.sh" \
+  "${SECRETS_DIR:-/run/docmate/secrets}/app.env" "$RELEASE_DIR/egress-proxy/allowlist.txt" \
+  || die "object storage host is not in egress-proxy/allowlist.txt"
+
 # --- 3. images ----------------------------------------------------------------
 log "pulling images"
 "${COMPOSE[@]}" pull --quiet api worker web
