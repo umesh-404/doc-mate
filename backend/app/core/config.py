@@ -131,12 +131,78 @@ class Settings(BaseSettings):
     s3_secret_key: str = "minioadmin"
     s3_region: str = "us-east-1"
 
-    # LLM layer (placeholders; consumed only by app/llm) --------------------
+    # LLM layer (consumed only by app/llm) ------------------------------------
+    # "vertex_ai" is the production provider (Gemini on Vertex AI, in India).
+    # "ollama" / "vllm" are self-hosted. Empty or "stub" means offline stubs.
     llm_provider: str | None = None
     llm_model_multimodal: str | None = None
     llm_model_reasoning: str | None = None
+    # Model that grades summary lines against their sources (faithfulness).
+    llm_model_judge: str | None = None
     embedding_model: str | None = None
-    embedding_dim: int = 1536
+    # Width of chunks.embedding. Migration 0007 sets the column to this value
+    # and gemini-embedding-001 is asked for exactly this many dimensions.
+    embedding_dim: int = 768
+    llm_timeout_seconds: float = 60.0
+    # Retries for transient provider errors (network, 429, 5xx), per call.
+    llm_max_retries: int = 2
+    # Base URL of a self-hosted OpenAI-compatible / Ollama server.
+    llm_api_base: str | None = None
+
+    # Data residency ------------------------------------------------------------
+    # "india": every provider endpoint must be on the in-India allow-list
+    # (app/llm/residency.py), checked at startup. "none" disables the check
+    # (never allowed in production).
+    data_residency: str = "india"
+    # Hosts the owner attests are inside India (self-hosted model servers,
+    # self-hosted Langfuse, a private Sarvam deployment). Comma-separated.
+    residency_extra_hosts: str = ""
+
+    # Vertex AI (Gemini) ----------------------------------------------------------
+    vertex_project: str | None = None
+    vertex_location: str = "asia-south1"
+    # Path to the service-account JSON key. GOOGLE_APPLICATION_CREDENTIALS
+    # is used when this is unset.
+    vertex_credentials_file: str | None = None
+    # True on a host with Google Application Default Credentials (GCE, GKE).
+    vertex_use_adc: bool = False
+    # "dedicated" sends X-Vertex-AI-LLM-Request-Type: dedicated so calls use
+    # Provisioned Throughput only and never spill over to pay-as-you-go.
+    vertex_request_type: str | None = None
+    # How the owner gets in-region ML processing in asia-south1 for online
+    # calls: "provisioned_throughput" (Single Zone PT bought for the models
+    # in use) or "unconfirmed". See docs/LLM.md.
+    vertex_ml_processing: str = "unconfirmed"
+
+    # Sarvam (Indic OCR second engine, speech-to-text, translation) -------------
+    # The key is read from SARVAM_API_KEY at call time and never logged.
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_vision_enabled: bool = False
+    # When true a Sarvam Vision failure fails the document; when false the
+    # items keep a single-engine reading (ocr.agreement = "single").
+    sarvam_vision_required: bool = False
+    sarvam_vision_model: str = "sarvam-vision-v1"
+    sarvam_vision_language: str = "en-IN"
+    sarvam_vision_poll_seconds: float = 2.0
+    sarvam_vision_max_wait_seconds: float = 120.0
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_translate_model: str = "sarvam-translate:v1"
+    sarvam_timeout_seconds: float = 30.0
+
+    # Observability (Langfuse, self-hosted) ------------------------------------
+    langfuse_host: str | None = None
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    # Prompts and completions contain patient data. They are sent to Langfuse
+    # only when this is true; otherwise traces carry metadata only.
+    langfuse_capture_content: bool = False
+
+    # Summary safety ------------------------------------------------------------------
+    # "auto": an LLM judge in real mode, the lexical check in stub mode.
+    # "llm" | "lexical": force one. Lines that fail are dropped ("drop") or
+    # kept and marked ungrounded ("flag").
+    faithfulness_mode: str = "auto"
+    faithfulness_action: str = "drop"
 
     @property
     def environment_name(self) -> str:
@@ -202,6 +268,45 @@ class Settings(BaseSettings):
         """CORS origins as a clean list."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
+    @property
+    def residency_india(self) -> bool:
+        return (self.data_residency or "").strip().lower() != "none"
+
+    @property
+    def residency_extra_host_set(self) -> frozenset[str]:
+        return frozenset(
+            h.strip().lower() for h in (self.residency_extra_hosts or "").split(",") if h.strip()
+        )
+
+    @property
+    def provider_name(self) -> str:
+        return (self.llm_provider or "").strip().lower()
+
+    def vertex_credentials_path(self) -> str | None:
+        """Service-account key file for Vertex, if one is configured."""
+        import os
+
+        return self.vertex_credentials_file or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") or None
+
+    def vertex_configured(self) -> bool:
+        if not self.vertex_project:
+            return False
+        return bool(self.vertex_use_adc or self.vertex_credentials_path())
+
+    def sarvam_api_key(self) -> str | None:
+        """SARVAM_API_KEY from the environment. Never logged."""
+        import os
+
+        return os.environ.get("SARVAM_API_KEY") or None
+
+    @property
+    def sarvam_configured(self) -> bool:
+        return self.sarvam_api_key() is not None
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key)
+
     def provider_api_key(self) -> str | None:
         """Look up the ``<PROVIDER>_API_KEY`` for the configured provider.
 
@@ -234,9 +339,12 @@ class Settings(BaseSettings):
     @property
     def stub_would_activate(self) -> bool:
         """True when the LLM configuration is incomplete (stub-shaped)."""
-        provider = (self.llm_provider or "").strip().lower()
+        provider = self.provider_name
         if provider in ("", "stub"):
             return True
+        if provider == "vertex_ai":
+            # Vertex authenticates with a service account, not an API key.
+            return not self.vertex_configured()
         return self.provider_api_key() is None
 
 
@@ -282,6 +390,18 @@ def production_config_problems(cfg: "Settings") -> list[str]:
         problems.append("COOKIE_SECURE=false is not permitted in production")
     if (cfg.rate_limit_backend or "").strip().lower() not in ("db", "memory"):
         problems.append("RATE_LIMIT_BACKEND must be 'db' or 'memory'")
+    if not cfg.residency_india:
+        problems.append("DATA_RESIDENCY=none is not permitted in production; use 'india'")
+    if (
+        cfg.residency_india
+        and cfg.provider_name == "vertex_ai"
+        and (cfg.vertex_ml_processing or "").strip().lower() != "provisioned_throughput"
+    ):
+        problems.append(
+            "VERTEX_ML_PROCESSING must be 'provisioned_throughput': in asia-south1 Google "
+            "guarantees in-region ML processing for online calls only on Single Zone "
+            "Provisioned Throughput (see docs/LLM.md)"
+        )
     return problems
 
 
@@ -296,9 +416,18 @@ def assert_safe_for_environment(cfg: "Settings | None" = None) -> None:
         raise ProductionConfigError(
             f"ENVIRONMENT must be one of {', '.join(ENVIRONMENTS)}"
         )
+    # The residency guard applies in every environment: real patient data can
+    # be uploaded to a staging or local install too.
+    from app.llm.residency import residency_problems
+
+    residency = residency_problems(cfg)
     if not cfg.is_production:
+        if residency:
+            raise ProductionConfigError(
+                "Refusing to start with DATA_RESIDENCY=india:\n  - " + "\n  - ".join(residency)
+            )
         return
-    problems = production_config_problems(cfg)
+    problems = production_config_problems(cfg) + residency
     if problems:
         raise ProductionConfigError(
             "Refusing to start with ENVIRONMENT=production:\n  - "

@@ -26,7 +26,10 @@ SAFE = dict(
     jwt_secret="s" * 48,
     s3_access_key="prod-access-key",
     s3_secret_key="prod-secret-key-value",
-    llm_provider="openai",
+    llm_provider="vertex_ai",
+    vertex_project="docmate-prod",
+    vertex_use_adc=True,
+    vertex_ml_processing="provisioned_throughput",
     allow_stub=False,
     consent_enforcement="enforce",
     cors_origins="https://opd.hospital.example",
@@ -36,7 +39,6 @@ SAFE = dict(
 
 
 def _settings(monkeypatch, **overrides) -> Settings:
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
     values = {**SAFE, **overrides}
     return Settings(_env_file=None, **values)
 
@@ -66,6 +68,10 @@ def test_safe_production_config_passes(monkeypatch):
         ({"mfa_encryption_key": None}, "MFA_ENCRYPTION_KEY"),
         ({"cookie_secure": False}, "COOKIE_SECURE"),
         ({"jwt_previous_keys": "old:short"}, "JWT_PREVIOUS_KEYS"),
+        ({"data_residency": "none"}, "DATA_RESIDENCY"),
+        ({"vertex_ml_processing": "unconfirmed"}, "VERTEX_ML_PROCESSING"),
+        ({"vertex_location": "us-central1"}, "VERTEX_LOCATION"),
+        ({"llm_provider": "openai"}, "no India data-residency"),
     ],
 )
 def test_unsafe_production_config_is_refused(monkeypatch, overrides, needle):
@@ -77,9 +83,9 @@ def test_unsafe_production_config_is_refused(monkeypatch, overrides, needle):
     assert "s" * 48 not in str(info.value)
 
 
-def test_missing_api_key_means_stub_would_activate(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    cfg = Settings(_env_file=None, **SAFE)
+def test_missing_credentials_means_stub_would_activate(monkeypatch):
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    cfg = Settings(_env_file=None, **{**SAFE, "vertex_use_adc": False})
     assert cfg.llm_stub_mode is False  # never silently on in production
     assert any("stub mode" in p for p in production_config_problems(cfg))
 
@@ -120,11 +126,12 @@ def test_llm_service_fails_loudly_instead_of_fabricating(monkeypatch):
     """With stubs disallowed and no key, extraction must not return synthetic data."""
     from app.core.config import settings
     from app.llm import service
+    from app.llm.provider import LLMProviderError
 
     monkeypatch.setattr(settings, "allow_stub", False)
     monkeypatch.setattr(settings, "llm_provider", None)
     assert service.is_stub_mode() is False
-    with pytest.raises(Exception):
+    with pytest.raises(LLMProviderError):
         service.extract_document(b"%PDF-1.7", "application/pdf", "prescription")
 
 
