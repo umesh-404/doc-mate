@@ -1,0 +1,196 @@
+# =============================================================================
+# Doc-mate edge proxy (Caddy 2.11, custom build: see ./Dockerfile)
+# =============================================================================
+# Environment (set in compose):
+#   DOMAIN                 public hostname, e.g. opd.example.gov.in
+#   ACME_EMAIL             contact address for the ACME account
+#   CROWDSEC_BOUNCER_KEY   bouncer key registered in the crowdsec container
+#   MAX_REQUEST_BODY       upload ceiling for /api/*; MAX_UPLOAD_MB + 1MB for
+#                          multipart overhead, e.g. "26MB" for MAX_UPLOAD_MB=25
+#
+# Routing:
+#   /api/*   -> api:8000 with the /api prefix stripped (FastAPI routes are at
+#               the root: /auth/login, /patients, /health/ready, ...)
+#   /*       -> web:3000 (Next.js standalone)
+#
+# Upstreams are resolved from Docker's DNS every second (`dynamic a`), so the
+# extra container that `docker rollout` starts is picked up automatically and
+# the old one drops out when it is removed. Dial failures during the swap are
+# retried for up to 10s (lb_try_duration), which covers the cut-over.
+# -----------------------------------------------------------------------------
+{
+	email {$ACME_EMAIL}
+
+	# Admin API stays on the container's loopback; `caddy reload` works via
+	# `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
+	admin localhost:2019
+
+	# Prometheus metrics for the edge, served on :2020 below (obs network only).
+	metrics {
+		per_host
+	}
+
+	servers {
+		# Caddy is the first hop: never trust X-Forwarded-For from clients.
+		timeouts {
+			read_header 15s
+			read_body_idle 30s
+			write_idle 60s
+			idle 2m
+		}
+		# HTTP/3 needs UDP 443 published as well; compose does that.
+		protocols h1 h2 h3
+	}
+
+	crowdsec {
+		api_url http://crowdsec:8080
+		api_key {$CROWDSEC_BOUNCER_KEY}
+		ticker_interval 15s
+		appsec_url http://crowdsec:7422
+	}
+}
+
+# Shared snippets ------------------------------------------------------------
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		# Microphone is used by voice intake and consult capture; camera by
+		# document capture. Everything else is off.
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+(access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 100MiB
+			roll_keep 10
+			roll_keep_for 14d
+		}
+		format filter {
+			# Query strings can carry identifiers (search terms, patient ids):
+			# drop everything from the first '?' before the line is written.
+			request>uri regexp "\?.*$" ""
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+			request>headers>X-Csrf-Token delete
+			request>headers>Referer delete
+			resp_headers>Set-Cookie delete
+			wrap json
+		}
+	}
+}
+
+# Public site ----------------------------------------------------------------
+
+{$DOMAIN} {
+	import access_log
+	import security_headers
+	encode zstd gzip
+
+	route {
+		# 1. Ban decisions from CrowdSec (community blocklist + local scenarios).
+		crowdsec
+		# 2. AppSec WAF: virtual patching + generic rules. Run the collections
+		#    in detect-only mode first (see docs/RUNBOOK.md), then enforce.
+		appsec
+
+		# 3. Rate limits, keyed on client IP. Hospital wards sit behind a few
+		#    NAT addresses, so the general limit is generous; login is tight.
+		rate_limit {
+			zone login {
+				match {
+					method POST
+					path /api/auth/login /api/auth/refresh /api/auth/mfa/*
+				}
+				key {client_ip}
+				events 10
+				window 1m
+			}
+			zone api {
+				match {
+					path /api/*
+				}
+				key {client_ip}
+				events 1200
+				window 1m
+			}
+		}
+
+		# API docs are disabled by the backend in production; refuse them at
+		# the edge as well.
+		@apidocs path /api/docs /api/docs/* /api/redoc /api/openapi.json
+		respond @apidocs 404
+
+		handle_path /api/* {
+			request_body {
+				max_size {$MAX_REQUEST_BODY:26MB}
+			}
+			# Strict CSP for JSON responses.
+			header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+			header Cache-Control "no-store"
+			reverse_proxy {
+				dynamic a {
+					name api
+					port 8000
+					refresh 1s
+				}
+				lb_policy least_conn
+				lb_try_duration 10s
+				lb_try_interval 250ms
+				fail_duration 30s
+				max_fails 3
+				transport http {
+					dial_timeout 3s
+					# Shorter than uvicorn's --timeout-keep-alive 75.
+					keepalive 60s
+					response_header_timeout 120s
+				}
+			}
+		}
+
+		handle {
+			request_body {
+				max_size 1MB
+			}
+			# Default CSP for the Next.js app. Next's inline bootstrap scripts
+			# need 'unsafe-inline' unless the app sets a per-request nonce. When
+			# the frontend sends its own nonce-based Content-Security-Policy,
+			# this default is skipped (the `?` prefix only sets a missing header).
+			header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+			reverse_proxy {
+				dynamic a {
+					name web
+					port 3000
+					refresh 1s
+				}
+				lb_policy least_conn
+				lb_try_duration 10s
+				lb_try_interval 250ms
+				fail_duration 30s
+				max_fails 3
+				transport http {
+					dial_timeout 3s
+					keepalive 60s
+				}
+			}
+		}
+	}
+
+	handle_errors 413 {
+		respond "Upload too large" 413
+	}
+}
+
+# Metrics endpoint for the OTel collector. Port 2020 is not published on the
+# host; only containers on the shared networks can reach it.
+:2020 {
+	metrics /metrics
+}

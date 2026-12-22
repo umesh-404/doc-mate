@@ -1,0 +1,6 @@
+# Host authentication log (SSH is Tailscale-only, but failures are still
+# worth seeing). Mounted read-only from the host.
+filenames:
+  - /var/log/host/auth.log
+labels:
+  type: syslog

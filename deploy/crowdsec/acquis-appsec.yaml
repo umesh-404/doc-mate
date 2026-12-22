@@ -1,0 +1,9 @@
+# AppSec (WAF) component, queried by the Caddy bouncer on every request.
+# crowdsecurity/appsec-default runs the virtual-patching rules in-band
+# (blocking) and the generic rules out-of-band (alert only).
+appsec_configs:
+  - crowdsecurity/appsec-default
+labels:
+  type: appsec
+listen_addr: 0.0.0.0:7422
+source: appsec
