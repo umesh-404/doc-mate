@@ -1,56 +1,76 @@
+import Link from "next/link";
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "subtle";
-type Size = "sm" | "md" | "lg" | "icon";
+export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
+export type ButtonSize = "md" | "sm";
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+const base =
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium select-none " +
+  "transition-[background-color,border-color,color] duration-100 ease-out " +
+  "disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:cursor-not-allowed aria-disabled:opacity-55 " +
+  "[&_svg]:size-4 [&_svg]:shrink-0";
+
+const variants: Record<ButtonVariant, string> = {
+  primary:
+    "bg-primary text-on-primary hover:not-disabled:bg-primary-hover border border-transparent",
+  secondary:
+    "bg-surface text-ink border border-control hover:not-disabled:bg-sunken",
+  quiet: "text-ink-2 border border-transparent hover:not-disabled:bg-sunken hover:not-disabled:text-ink",
+  danger:
+    "bg-surface text-critical border border-critical hover:not-disabled:bg-critical-surface",
+};
+
+const sizes: Record<ButtonSize, string> = {
+  md: "h-control px-4 text-[0.9375rem] pointer-coarse:text-base",
+  sm: "min-h-target h-8 px-3 text-dense pointer-coarse:h-control",
+};
+
+export function buttonClasses(
+  variant: ButtonVariant = "secondary",
+  size: ButtonSize = "md",
+  className?: string,
+): string {
+  return cn(base, variants[variant], sizes[size], className);
 }
 
-const variants: Record<Variant, string> = {
-  primary:
-    "bg-primary text-primary-foreground shadow-card hover:bg-primary-hover active:shadow-none",
-  secondary:
-    "bg-surface text-foreground border border-control-border shadow-card hover:border-accent/70 hover:bg-surface-muted active:shadow-none",
-  subtle:
-    "bg-surface-muted text-foreground-subtle hover:bg-border/60 hover:text-foreground",
-  ghost:
-    "bg-transparent text-foreground-subtle hover:bg-surface-muted hover:text-foreground",
-  danger:
-    "bg-danger text-danger-foreground shadow-card hover:bg-danger-strong active:shadow-none",
-};
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** Busy: keeps the width, announces progress, blocks double submits. */
+  busy?: boolean;
+}
 
-const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-xs gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
-  lg: "h-11 px-6 text-base gap-2",
-  // Square target that still clears the 44px touch guidance on coarse pointers.
-  icon: "h-9 w-9 p-0",
-};
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = "secondary", size = "md", busy, className, disabled, children, type, ...rest },
+  ref,
+) {
+  return (
+    <button
+      ref={ref}
+      type={type ?? "button"}
+      className={buttonClasses(variant, size, className)}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+});
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "primary", size = "md", type, ...props }, ref) => {
-    return (
-      <button
-        ref={ref}
-        type={type ?? "button"}
-        className={cn(
-          "inline-flex select-none items-center justify-center rounded-md font-medium",
-          "transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-clinical",
-          // Tactile press feedback — a hair of travel, nothing bouncy.
-          "active:translate-y-px",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          "disabled:pointer-events-none disabled:opacity-50",
-          variants[variant],
-          sizes[size],
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
-Button.displayName = "Button";
+/** A link styled as a button (never a button nested in a link). */
+export function ButtonLink({
+  href,
+  variant = "secondary",
+  size = "md",
+  className,
+  children,
+  ...rest
+}: React.ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return (
+    <Link href={href} className={buttonClasses(variant, size, className)} {...rest}>
+      {children}
+    </Link>
+  );
+}

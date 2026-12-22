@@ -1,331 +1,311 @@
 @import "tailwindcss";
-@config "../tailwind.config.ts";
 
 /*
- * ============================================================================
- * Doc-mate clinical design system
- * ============================================================================
- * Calm, high-contrast, fast to read — a medical-device console, not a
- * consumer app. Every colour is an HSL channel triple so Tailwind's
- * `<alpha-value>` modifier works (`bg-danger/10`).
+ * Doc-mate "Ward ledger" design system.
  *
- * Theming strategy: light is the base `:root` palette; dark overrides the same
- * variables under `.dark` (class strategy, set on <html> by lib/theme.tsx).
- * No component should ever hardcode a hex value — always go through a token.
+ * Tier 1: literal hex values (sRGB, the fallback-safe source of truth),
+ *         paired light/dark with light-dark() so each token is defined once.
+ * Tier 2: semantic tokens (paper, ink, critical, pencil ...) exposed to
+ *         Tailwind through @theme inline, so utilities read the live variable.
+ * Tier 3: component tokens (control height, row height, radii) that change
+ *         with pointer density.
+ *
+ * Colour is a clinical signal, not decoration. Red, amber, green and blue are
+ * reserved for clinical status; the brand teal is only for primary actions,
+ * links and selection. Every status colour ships with an icon and a word.
  */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
+  color-scheme: light dark;
+  accent-color: var(--primary);
+
+  /* ---- Tier 1/2: light, dark ---- */
+  --paper: light-dark(#f7f5f0, #111315);
+  --surface: light-dark(#ffffff, #181b1e);
+  --sunken: light-dark(#efece4, #1f2326);
+  --ink: light-dark(#1a1d21, #ecedee);
+  --ink-2: light-dark(#4a4f57, #b4b9c0);
+  --ink-3: light-dark(#62676f, #8d939b);
+  --line: light-dark(#ddd8cc, #2c3136);
+  --control: light-dark(#7e838c, #6e757e);
+  --primary: light-dark(#0b5c57, #4fc2b8);
+  --primary-hover: light-dark(#084843, #74d3ca);
+  --on-primary: light-dark(#ffffff, #0b1f1d);
+  --primary-wash: light-dark(#e3efed, #15302d);
+  --focus: light-dark(#1f5fa8, #8ab8f0);
+  --critical: light-dark(#b42318, #ff8a80);
+  --critical-surface: light-dark(#fdecea, #3a1714);
+  --warning: light-dark(#8a4b00, #f2b84b);
+  --warning-surface: light-dark(#fff3d6, #33260c);
+  --warning-fill: light-dark(#e8a317, #f2b84b);
+  --warning-marker: light-dark(#b87700, #f2b84b);
+  --normal: light-dark(#2f6b3a, #7ccb8a);
+  --normal-surface: light-dark(#eaf4ec, #13281a);
+  --info: light-dark(#1f5fa8, #8ab8f0);
+  --info-surface: light-dark(#eaf1fa, #12233a);
+  --pencil: light-dark(#5d6470, #a3aab4);
+  --pencil-surface: light-dark(#f1f2f4, #22262b);
+  --ref-band: light-dark(#e6f0ec, #1a2b27);
+  --scrim: light-dark(rgb(26 29 33 / 0.32), rgb(0 0 0 / 0.6));
+  --overlay-shadow: light-dark(
+    0 1px 2px rgb(26 29 33 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.5)
+  );
+
+  /* ---- Tier 3: density (pointer: fine, compact) ---- */
+  --control-h: 2.25rem;
+  --row-h: 2.5rem;
+  --target-min: 1.5rem;
+  --r-control: 6px;
+  --r-card: 8px;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --header-h: 40px;
+}
+
+[data-theme="light"] {
   color-scheme: light;
-
-  /* --- Surfaces & text -------------------------------------------------- */
-  --bg: 210 40% 98%;
-  --bg-accent: 205 50% 96%;
-  --surface: 0 0% 100%;
-  --surface-muted: 210 40% 96.5%;
-  --surface-raised: 0 0% 100%;
-  --border: 214 30% 89%;
-  --border-strong: 214 26% 80%;
-  /* Boundary for interactive controls (inputs, checkboxes). Held at ≥3:1
-     against the surface so the control itself is perceivable — WCAG 1.4.11. */
-  --control-border: 214 18% 58%;
-  --foreground: 217 38% 15%;
-  --foreground-subtle: 217 22% 32%;
-  --muted: 215 16% 44%;
-
-  /* --- Brand ------------------------------------------------------------ */
-  --primary: 201 96% 28%;
-  --primary-hover: 201 96% 23%;
-  --primary-foreground: 0 0% 100%;
-  --accent: 199 89% 42%;
-  --ring: 199 89% 45%;
-
-  /* --- Semantic --------------------------------------------------------- */
-  --danger: 0 72% 42%;
-  --danger-strong: 0 74% 34%;
-  --danger-surface: 0 86% 97%;
-  --danger-foreground: 0 0% 100%;
-
-  --warning: 30 85% 33%;
-  --warning-strong: 28 88% 28%;
-  --warning-surface: 43 96% 94%;
-
-  --success: 152 58% 28%;
-  --success-surface: 152 52% 95%;
-
-  /* --- Elevation -------------------------------------------------------- */
-  --shadow-color: 215 30% 25%;
-  --shadow-strength: 1;
-
-  /* The Indic faces are real loaded fonts (see app/layout.tsx), not a hopeful
-     fallback to whatever the terminal happens to have installed. Latin first,
-     then each script — a glyph missing from one falls through to the next. */
-  --font-sans: var(--font-latin), var(--font-devanagari), var(--font-tamil),
-    var(--font-telugu), system-ui, -apple-system, "Segoe UI", Roboto,
-    "Noto Sans", sans-serif;
 }
-
-.dark {
+[data-theme="dark"] {
   color-scheme: dark;
-
-  /* Deep desaturated slate — easy on the eyes in a dim consult room.        */
-  --bg: 218 30% 8%;
-  --bg-accent: 216 32% 11%;
-  --surface: 216 28% 12%;
-  --surface-muted: 216 24% 17%;
-  --surface-raised: 216 26% 15%;
-  --border: 215 20% 24%;
-  --border-strong: 215 18% 34%;
-  --control-border: 215 15% 46%;
-  --foreground: 210 30% 96%;
-  --foreground-subtle: 213 20% 82%;
-  --muted: 215 16% 66%;
-
-  --primary: 199 88% 58%;
-  --primary-hover: 199 88% 66%;
-  --primary-foreground: 217 45% 10%;
-  --accent: 199 90% 62%;
-  --ring: 199 90% 62%;
-
-  /* Alarming, still legible: bright enough to read on dark, not neon.       */
-  --danger: 0 84% 68%;
-  --danger-strong: 0 88% 74%;
-  --danger-surface: 0 45% 16%;
-  --danger-foreground: 0 60% 8%;
-
-  --warning: 38 92% 64%;
-  --warning-strong: 40 95% 72%;
-  --warning-surface: 35 45% 15%;
-
-  --success: 152 55% 60%;
-  --success-surface: 155 35% 13%;
-
-  --shadow-color: 220 60% 2%;
-  --shadow-strength: 2.2;
 }
 
-/* ---------------------------------------------------------------------------
- * Base
- * ------------------------------------------------------------------------ */
-
-* {
-  border-color: hsl(var(--border));
+/* Comfortable density on touch: 44px controls, 56px list rows. */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 2.75rem;
+    --row-h: 3.5rem;
+    --target-min: 2.75rem;
+  }
 }
 
-html {
-  -webkit-text-size-adjust: 100%;
-  scroll-behavior: smooth;
-  /* Sticky sub-headers must not cover the section we scroll to. */
-  scroll-padding-top: 8.5rem;
-}
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-primary-wash: var(--primary-wash);
+  --color-focus: var(--focus);
+  --color-critical: var(--critical);
+  --color-critical-surface: var(--critical-surface);
+  --color-warning: var(--warning);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-fill: var(--warning-fill);
+  --color-normal: var(--normal);
+  --color-normal-surface: var(--normal-surface);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+  --color-pencil: var(--pencil);
+  --color-pencil-surface: var(--pencil-surface);
+  --color-ref-band: var(--ref-band);
 
-body {
-  background-color: hsl(var(--bg));
-  color: hsl(var(--foreground));
-  font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  --font-sans: var(--font-plex), var(--font-deva), var(--font-tamil),
+    var(--font-telugu), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo,
+    monospace;
+
+  --radius-control: var(--r-control);
+  --radius-card: var(--r-card);
+  --ease-out: var(--motion-ease);
+  --shadow-overlay: var(--overlay-shadow);
+
+  --spacing-control: var(--control-h);
+  --spacing-row: var(--row-h);
+  --spacing-target: var(--target-min);
+  --spacing-header: var(--header-h);
 }
 
 /*
- * Indic scripts need more vertical room than Latin at the same font-size.
- * Devanagari and Tamil glyphs carry ascenders/descenders that clip at the
- * tight line-heights that look right for Inter, so relax them globally.
- * Telugu stacks conjuncts (vattulu) *below* the baseline on top of its own
- * matras, so it needs a notch more room again than Devanagari or Tamil.
+ * Type scale (root 16px). Line heights are set per script below; sizes stay
+ * the same so a mixed-script line keeps one rhythm.
  */
-:root:lang(hi),
-:root:lang(ta),
-[lang="hi"],
-[lang="ta"] {
-  line-height: 1.7;
+@theme {
+  --text-display: 1.75rem;
+  --text-display--line-height: 1.2;
+  --text-display--font-weight: 600;
+  --text-h1: 1.375rem;
+  --text-h1--line-height: 1.25;
+  --text-h1--font-weight: 600;
+  --text-h2: 1.125rem;
+  --text-h2--line-height: 1.3;
+  --text-h2--font-weight: 600;
+  --text-h3: 1rem;
+  --text-h3--line-height: 1.35;
+  --text-h3--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-dense: 0.875rem;
+  --text-dense--line-height: 1.45;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.35;
+  --text-label--font-weight: 500;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.3;
+  --text-data: 0.9375rem;
+  --text-data--line-height: 1.3;
+  --text-hero: 3rem;
+  --text-hero--line-height: 1;
 }
 
-[lang="hi"] .text-xs,
-[lang="ta"] .text-xs,
-[lang="hi"] .text-\[11px\],
-[lang="ta"] .text-\[11px\] {
-  line-height: 1.6;
-}
-
-:root:lang(te),
-[lang="te"] {
-  line-height: 1.8;
-}
-
-[lang="te"] .text-xs,
-[lang="te"] .text-\[11px\] {
-  line-height: 1.7;
-}
-
-/* Consistent, always-visible focus for keyboard users. */
-:focus-visible {
-  outline: 2px solid hsl(var(--ring));
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* Never show the ring for pointer interaction on already-styled controls. */
-:focus:not(:focus-visible) {
-  outline: none;
-}
-
-::selection {
-  background: hsl(var(--primary) / 0.2);
-}
-
-/* Slim, themed scrollbars so overflow areas don't break the palette. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: hsl(var(--border-strong)) transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-*::-webkit-scrollbar-thumb {
-  background-color: hsl(var(--border-strong));
-  border: 3px solid transparent;
-  background-clip: content-box;
-  border-radius: 999px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-/* ---------------------------------------------------------------------------
- * Component utilities
- * ------------------------------------------------------------------------ */
-
-@layer components {
-  /* Skeleton block: a calm shimmer that mirrors the final layout. */
-  .skeleton {
-    position: relative;
-    overflow: hidden;
-    background-color: hsl(var(--surface-muted));
-    border-radius: 0.5rem;
+@layer base {
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    /* Sticky header + identity bar must never hide a focused field (WCAG 2.4.11). */
+    scroll-padding-top: calc(var(--header-h) + 5rem);
+    scroll-padding-bottom: 5rem;
   }
 
-  .skeleton::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background-image: linear-gradient(
-      90deg,
-      transparent,
-      hsl(var(--foreground) / 0.06),
-      transparent
-    );
-    animation: shimmer 1.6s infinite;
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
 
-  /* Keyboard-shortcut key cap. */
-  .kbd {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.5rem;
-    height: 1.5rem;
-    padding: 0 0.375rem;
-    border-radius: 0.375rem;
-    border: 1px solid hsl(var(--border-strong));
-    border-bottom-width: 2px;
-    background-color: hsl(var(--surface-muted));
-    color: hsl(var(--foreground-subtle));
-    font-size: 0.6875rem;
-    font-weight: 600;
-    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-    line-height: 1;
+  /* Normalise x-height when Plex Mono IDs or Indic names sit in Latin text. */
+  :lang(en) body,
+  body:lang(en) {
+    font-size-adjust: from-font;
   }
-}
 
-@layer utilities {
-  .text-balance {
+  h1,
+  h2,
+  h3 {
     text-wrap: balance;
   }
-
-  .text-pretty {
+  p {
     text-wrap: pretty;
   }
 
-  /* Hairline divider that respects the theme. */
-  .rule {
-    background-color: hsl(var(--border));
+  /* Indic scripts: taller line boxes for matras, conjuncts and vattu; never
+     letter-spaced; floor of 14px for running text. */
+  :lang(hi),
+  :lang(te) {
+    line-height: 1.75;
+    letter-spacing: 0 !important;
+  }
+  :lang(ta) {
+    line-height: 1.65;
+    letter-spacing: 0 !important;
+  }
+  :is(:lang(hi), :lang(te)) :is(.text-h1, .text-h2, .text-h3, .text-display) {
+    line-height: 1.5;
+  }
+  :lang(ta) :is(.text-h1, .text-h2, .text-h3, .text-display) {
+    line-height: 1.45;
+  }
+  :is(:lang(hi), :lang(ta), :lang(te)) :is(.text-label, .text-micro, .text-dense) {
+    line-height: 1.6;
+  }
+  :is(:lang(hi), :lang(ta), :lang(te)) .text-micro {
+    font-size: 0.8125rem;
+  }
+  /* Latin islands inside Indic UI (drug names, IDs) keep Latin metrics. */
+  :is(:lang(hi), :lang(ta), :lang(te)) [lang="en"] {
+    line-height: inherit;
   }
 
-  /* Staggered entry helper — set --i on children for a cascade. */
-  .stagger > * {
-    animation: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  @supports not (font-size-adjust: from-font) {
+    :lang(en) .font-mono {
+      font-size: 0.95em;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 22%, transparent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--control) transparent;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Motion
- * ------------------------------------------------------------------------ */
+@layer components {
+  /*
+   * Pencil vs ink. Machine-extracted or AI-drafted content is pencil:
+   * graphite tone and a dashed underline, plus a visible "Not verified" word
+   * rendered by the component. Human-verified content is ink: solid text.
+   */
+  .pencil {
+    color: var(--pencil);
+    text-decoration-line: underline;
+    text-decoration-style: dashed;
+    text-decoration-color: color-mix(in oklab, var(--pencil) 70%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .ink {
+    color: var(--ink);
+  }
 
-@keyframes shimmer {
+  /* Section heading used across the snapshot: sentence case, readable size,
+     hairline below. Never an all-caps eyebrow. */
+  .ledger-heading {
+    font-size: var(--text-h2);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* A single attention cue when a critical item first appears, then static.
+     Never continuous (WCAG 2.2.2). */
+  @media (prefers-reduced-motion: no-preference) {
+    .attention-once {
+      animation: attention 600ms var(--motion-ease) 1;
+    }
+  }
+
+  .skeleton-block {
+    background: var(--sunken);
+    border-radius: 4px;
+  }
+}
+
+@keyframes attention {
+  0% {
+    box-shadow: inset 4px 0 0 var(--critical), 0 0 0 0 color-mix(in oklab, var(--critical) 40%, transparent);
+  }
+  60% {
+    box-shadow: inset 4px 0 0 var(--critical), 0 0 0 6px color-mix(in oklab, var(--critical) 0%, transparent);
+  }
   100% {
-    transform: translateX(100%);
+    box-shadow: inset 4px 0 0 var(--critical), 0 0 0 0 transparent;
   }
 }
 
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+/* Route view transitions: short cross-fade only, and only when motion is ok. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: var(--motion-ease);
   }
 }
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes expand-down {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Reserved for critical clinical alerts only — a slow breath on the severity
-   rail, never on the text. Disabled under prefers-reduced-motion below. */
-@keyframes rail-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
-}
-
-/*
- * Accessibility: users who ask for reduced motion get no decorative movement.
- * Opacity-only transitions are kept (they don't trigger vestibular issues) but
- * everything that translates, scales, pulses or shimmers is switched off.
- */
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-
   *,
   *::before,
   *::after {
@@ -334,114 +314,83 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
 
-  .skeleton::after {
-    display: none;
+/*
+ * Forced colours (Windows High Contrast on government PCs): author colours
+ * are replaced, so every state must survive as border, outline or text. We
+ * map tokens to system colours and keep borders on status elements.
+ */
+@media (forced-colors: active) {
+  :root {
+    --paper: Canvas;
+    --surface: Canvas;
+    --sunken: Canvas;
+    --ink: CanvasText;
+    --ink-2: CanvasText;
+    --ink-3: GrayText;
+    --line: CanvasText;
+    --control: ButtonBorder;
+    --primary: Highlight;
+    --primary-hover: Highlight;
+    --on-primary: HighlightText;
+    --primary-wash: Canvas;
+    --focus: Highlight;
+    --critical: CanvasText;
+    --warning: CanvasText;
+    --normal: CanvasText;
+    --info: LinkText;
+    --pencil: GrayText;
+    --ref-band: Canvas;
+  }
+  [data-status],
+  [data-alert],
+  [data-citation] {
+    border: 1px solid CanvasText !important;
+  }
+  .pencil {
+    text-decoration-color: GrayText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  svg [data-ref-band] {
+    fill: none;
+    stroke: CanvasText;
+    stroke-dasharray: 4 3;
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Print — the snapshot as a clean clinical handout
- * ------------------------------------------------------------------------ */
-
+/* Print: the snapshot as a monochrome-safe clinical handout. H/L glyphs and
+   words carry status; colour is not needed. */
 @media print {
-  /* Force the light palette regardless of the on-screen theme. */
-  :root,
-  .dark {
+  :root {
     color-scheme: light;
-    --bg: 0 0% 100%;
-    --bg-accent: 0 0% 100%;
-    --surface: 0 0% 100%;
-    --surface-muted: 0 0% 100%;
-    --surface-raised: 0 0% 100%;
-    --border: 0 0% 72%;
-    --border-strong: 0 0% 48%;
-    --control-border: 0 0% 40%;
-    --foreground: 0 0% 0%;
-    --foreground-subtle: 0 0% 12%;
-    --muted: 0 0% 28%;
-    --primary: 0 0% 0%;
-    --primary-foreground: 0 0% 100%;
-    --accent: 0 0% 20%;
-    --danger: 0 100% 30%;
-    --danger-surface: 0 0% 100%;
-    --warning: 30 100% 25%;
-    --warning-surface: 0 0% 100%;
-    --success: 150 100% 20%;
-    --success-surface: 0 0% 100%;
+    --paper: #fff;
+    --surface: #fff;
+    --sunken: #fff;
+    --ink: #000;
+    --ink-2: #111;
+    --ink-3: #333;
+    --line: #999;
   }
-
   html,
   body {
     background: #fff !important;
-    color: #000 !important;
     font-size: 10.5pt;
   }
-
-  header,
-  nav,
-  [data-print-hide],
-  .print\:hidden {
+  [data-print-hide] {
     display: none !important;
   }
-
-  main {
-    max-width: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
-
-  /* Flatten app chrome: no shadows, no fills, hairline rules only. */
-  section,
-  article,
-  .shadow-card,
-  .shadow-card-lg,
-  .shadow-float {
-    box-shadow: none !important;
-  }
-
   section,
   li,
   tr,
-  figure,
-  .avoid-break {
+  figure {
     break-inside: avoid;
-    page-break-inside: avoid;
   }
-
-  h1,
-  h2,
-  h3 {
-    break-after: avoid;
-    page-break-after: avoid;
-  }
-
-  /* Citations must survive the export — outline them so they read as chips. */
   [data-citation] {
-    border: 1px solid #999 !important;
-    color: #000 !important;
-    background: #fff !important;
+    border: 1px solid #777 !important;
   }
-
-  /* Verification / ungrounded markers stay loud on paper. */
-  [data-verify-marker] {
-    border: 1px solid #000 !important;
-    color: #000 !important;
-    font-weight: 700 !important;
-  }
-
-  a[href]::after {
-    content: "";
-  }
-
-  /* No motion in a printed document. */
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-
   @page {
     margin: 14mm 12mm;
   }
