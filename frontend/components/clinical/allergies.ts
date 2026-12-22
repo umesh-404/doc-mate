@@ -5,7 +5,7 @@ export type AllergyState =
   | { kind: "nkda"; documentId: string | null }
   | { kind: "listed"; allergies: { label: string; verified: boolean; documentId: string | null }[] };
 
-const NKDA = /\b(nkda|nkfa|no known (drug )?allerg|nil known|no allerg|allergies?:?\s*(nil|none))\b/i;
+const NKDA = /\b(nkda|nkfa|nil known|allerg(y|ies)\s*:?\s*(nil|none)\b|no (known )?(drug |food )?allerg\w*)/i;
 
 /**
  * Allergy status from structured items first, then the summary's allergy

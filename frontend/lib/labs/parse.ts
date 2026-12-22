@@ -132,10 +132,15 @@ const ALIASES: Record<string, string> = {
   fastingbloodsugar: "fbs",
   fastingglucose: "fbs",
   fastingplasmaglucose: "fbs",
+  fastingbloodglucose: "fbs",
+  glucosefasting: "fbs",
+  bloodsugarfasting: "fbs",
   fpg: "fbs",
   ppbs: "ppbs",
   postprandialbloodsugar: "ppbs",
   postprandialglucose: "ppbs",
+  glucosepostprandial: "ppbs",
+  glucosepp: "ppbs",
   creatinine: "creatinine",
   serumcreatinine: "creatinine",
   screatinine: "creatinine",
@@ -162,9 +167,24 @@ const ALIASES: Record<string, string> = {
   bloodpressure: "bp",
 };
 
+const compactLabel = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Canonical analyte key. Tries the whole label, then the text outside and
+ * inside a parenthesis ("Glycated haemoglobin (HbA1c)"), so a report's long
+ * name and its abbreviation land in the same series.
+ */
 export function analyteKey(label: string): string {
-  const compact = label.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return ALIASES[compact] ?? compact;
+  const whole = compactLabel(label);
+  if (ALIASES[whole]) return ALIASES[whole];
+  const paren = /^(.*?)\(([^)]*)\)(.*)$/.exec(label);
+  if (paren) {
+    for (const part of [`${paren[1]}${paren[3]}`, paren[2] ?? ""]) {
+      const key = ALIASES[compactLabel(part)];
+      if (key) return key;
+    }
+  }
+  return whole;
 }
 
 export function analyteDef(key: string): AnalyteDef | undefined {
