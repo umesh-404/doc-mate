@@ -12,11 +12,12 @@ import { useSession } from "@/lib/session";
 import { homeFor } from "@/lib/session-home";
 import { Page, PageHeader } from "./PageHeader";
 
-export const MIN_PASSWORD = 12;
+/** Mirrors the API default (PASSWORD_MIN_LENGTH = 15); the API stays the authority. */
+export const MIN_PASSWORD = 15;
 
 export function ChangePassword() {
   const { m } = useI18n();
-  const { user } = useSession();
+  const { user, replaceUser } = useSession();
   const router = useRouter();
   const forced = useSearchParams().get("forced") === "1";
   const { notify } = useToast();
@@ -41,15 +42,19 @@ export function ChangePassword() {
     if (!current || tooShort || mismatch) return;
     setBusy(true);
     try {
-      await changePassword({ current_password: current, new_password: next });
+      const updated = await changePassword({ current_password: current, new_password: next });
       notify(m.auth.passwordChanged);
-      router.replace(homeFor(user.role));
+      replaceUser(updated);
+      // Setup continues with MFA when the role requires it.
+      router.replace(updated.mfa_required && !updated.mfa_enabled ? "/account/mfa?forced=1" : homeFor(user.role));
       router.refresh();
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && (err.status === 400 || err.status === 401 || err.status === 403)) {
         setError(m.auth.passwordWrongCurrent);
       } else if (err instanceof ApiError && err.status === 422) {
+        // The API's policy message ("Password must be at least 15
+        // characters; is too common") is English and shown as-is.
         setError(err.message || m.auth.passwordTooShort);
       } else {
         setError(err instanceof Error ? err.message : m.states.loadErrorTitle);
