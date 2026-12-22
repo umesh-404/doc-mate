@@ -166,8 +166,13 @@ def test_enqueue_is_transactional(queue_mode, db, hospital, client):
     assert db.get(Document, doc.id).last_job_id == job_id
 
 
-def test_queueing_lock_collapses_repeat_requests(queue_mode, db, hospital, client):
+def test_queueing_lock_collapses_repeat_requests(queue_mode, db, hospital, client, actor):
     pid = client.post("/patients", json={"full_name": "Repeat Clicker"}).json()["id"]
+    # Summary generation is doctor-only (summary.generate).
+    fac = hospital[0]
+    doctor = make_user(db, "doctor")
+    assign(db, doctor, fac, "doctor")
+    actor.user = doctor
     for _ in range(10):
         assert client.post(f"/patients/{pid}/summary").status_code == 202
     todo = jobs(db, task_name=tasks.SUMMARY_TASK, status="todo")
