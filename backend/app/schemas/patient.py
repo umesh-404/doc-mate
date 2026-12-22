@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PatientBase(BaseModel):
@@ -24,6 +24,11 @@ class PatientBase(BaseModel):
 
 
 class PatientCreate(PatientBase):
+    # A language tag, never free text: it is copied into the summary prompt
+    # (app.llm.provider.generate_summary) and must fit the 16-character column.
+    preferred_language: str = Field(
+        default="en", max_length=16, pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+    )
     # Required only when the caller is assigned to more than one facility.
     facility_id: uuid.UUID | None = None
 

@@ -15,6 +15,12 @@ logger = logging.getLogger("docmate.llm.pdf")
 
 MIN_TEXT_CHARS = 20
 RENDER_DPI = 150
+#: Upper bounds for one rendered page. A PDF declares its own page size, so a
+#: few hundred bytes can ask for a 200 x 200 inch page (about 2.7 GB of RGB at
+#: 150 dpi). Large pages are rendered at a lower resolution instead; A4 and
+#: Legal at RENDER_DPI stay well inside both limits.
+MAX_RENDER_PIXELS = 16_000_000
+MAX_RENDER_SIDE = 6000
 
 
 @dataclass
@@ -62,8 +68,20 @@ def render_pages(file_bytes: bytes, numbers: list[int], dpi: int = RENDER_DPI) -
     images: list[bytes] = []
     with pymupdf.open(stream=file_bytes, filetype="pdf") as doc:
         for number in numbers:
-            images.append(doc[number - 1].get_pixmap(dpi=dpi).tobytes("png"))
+            page = doc[number - 1]
+            zoom = _render_zoom(page.rect.width, page.rect.height, dpi)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
+            images.append(pix.tobytes("png"))
     return images
+
+
+def _render_zoom(width_pt: float, height_pt: float, dpi: int) -> float:
+    """Scale factor for a page: ``dpi`` unless that exceeds the pixel caps."""
+    zoom = dpi / 72
+    width, height = max(width_pt, 1.0), max(height_pt, 1.0)
+    zoom = min(zoom, MAX_RENDER_SIDE / max(width, height))
+    zoom = min(zoom, (MAX_RENDER_PIXELS / (width * height)) ** 0.5)
+    return max(zoom, 1e-3)
 
 
 def find_quote_bbox(file_bytes: bytes, page_number: int | None, quote: str | None) -> list[float] | None:
