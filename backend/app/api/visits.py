@@ -27,7 +27,6 @@ from app.db.models import (
     Patient,
     StaffAssignment,
     TokenCounter,
-    User,
     UserRole,
     Visit,
 )
@@ -38,6 +37,7 @@ from app.opd.visits import (
     ACTIVE_STATUSES,
     NewVisit,
     create_visit,
+    doctor_serves_facility,
     facility_today,
     token_label,
     transition,
@@ -216,11 +216,10 @@ def assign_doctor(
     visit = _visit_in_scope(db, scope, visit_id)
     if visit.status not in ACTIVE_STATUSES:
         raise api_error(409, "visit_closed", "This visit is finished")
-    if payload.doctor_id is not None:
-        doctor = db.get(User, payload.doctor_id)
-        role = getattr(doctor.role, "value", doctor.role) if doctor else None
-        if doctor is None or not doctor.is_active or role != "doctor":
-            raise api_error(422, "invalid_doctor", "Doctor not found")
+    if payload.doctor_id is not None and not doctor_serves_facility(
+        db, payload.doctor_id, visit.facility_id
+    ):
+        raise api_error(422, "invalid_doctor", "Doctor not found")
     visit.assigned_doctor_id = payload.doctor_id
     db.commit()
     db.refresh(visit)

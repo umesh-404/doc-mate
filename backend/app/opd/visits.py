@@ -29,6 +29,7 @@ from app.db.models import (
     Encounter,
     Facility,
     Patient,
+    StaffAssignment,
     User,
     Visit,
     VisitStatus,
@@ -99,6 +100,27 @@ class NewVisit:
     visit_date: date | None = None
 
 
+def doctor_serves_facility(db: Session, doctor_id: uuid.UUID, facility_id: uuid.UUID) -> bool:
+    """An active doctor with an active assignment at ``facility_id``.
+
+    A visit must not be routed to a doctor of another hospital: the visit
+    carries the patient's name and complaint.
+    """
+    doctor = db.get(User, doctor_id)
+    if doctor is None or not doctor.is_active or _role(doctor) != "doctor":
+        return False
+    return (
+        db.execute(
+            select(StaffAssignment.id).where(
+                StaffAssignment.user_id == doctor_id,
+                StaffAssignment.facility_id == facility_id,
+                StaffAssignment.is_active.is_(True),
+            )
+        ).first()
+        is not None
+    )
+
+
 def create_visit(db: Session, spec: NewVisit) -> Visit:
     """Register a visit and allocate its token. Caller commits.
 
@@ -133,10 +155,10 @@ def create_visit(db: Session, spec: NewVisit) -> Visit:
             "visit_already_active",
             f"Patient already holds token {existing[1]} in this department today",
         )
-    if spec.assigned_doctor_id is not None:
-        doctor = db.get(User, spec.assigned_doctor_id)
-        if doctor is None or not doctor.is_active or _role(doctor) != "doctor":
-            raise api_error(422, "invalid_doctor", "Assigned doctor not found")
+    if spec.assigned_doctor_id is not None and not doctor_serves_facility(
+        db, spec.assigned_doctor_id, dept.facility_id
+    ):
+        raise api_error(422, "invalid_doctor", "Assigned doctor not found")
 
     number = next_token_number(db, dept.id, day)
     visit = Visit(

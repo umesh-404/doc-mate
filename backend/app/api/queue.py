@@ -14,8 +14,16 @@ from sqlalchemy.orm import Session
 
 from app.core.scoping import PatientScope, check_patient_access, get_patient_scope
 from app.core.security import require_role
-from app.db.models import ClinicalItem, Document, DocumentStatus, Patient, UserRole
+from app.db.models import (
+    AuditAction,
+    ClinicalItem,
+    Document,
+    DocumentStatus,
+    Patient,
+    UserRole,
+)
 from app.db.session import get_db
+from app.governance.audit import record_access
 from app.opd.errors import api_error
 from app.opd.queue import department_in_scope, display_board, list_department_queue
 from app.opd.review import edit_item, reject_item, reset_item
@@ -37,7 +45,9 @@ router = APIRouter(tags=["queue"])
 
 STAFF = (UserRole.reception, UserRole.doctor, "admin")
 FRONT_DESK = (UserRole.reception, "admin")
-REVIEWERS = (UserRole.reception, UserRole.doctor, "admin")
+# Item review changes clinical content: the same roles as document.verify.
+# Admin is not a clinical role (docs/api/auth-admin.md).
+REVIEWERS = (UserRole.reception, UserRole.doctor)
 
 
 # ---------------------------------------------------------------------------
@@ -213,6 +223,19 @@ def _item_in_scope(db: Session, scope: PatientScope, item_id: uuid.UUID) -> Clin
     return item
 
 
+def _audit_item(db: Session, scope: PatientScope, item: ClinicalItem, kind: str) -> None:
+    """Audit row for an item review, committed with the change itself."""
+    record_access(
+        db,
+        actor=scope.user,
+        action=AuditAction.verify_items,
+        resource_type="clinical_item",
+        resource_id=item.id,
+        patient_id=item.patient_id,
+        details={"kind": kind},
+    )
+
+
 @router.patch(
     "/clinical-items/{item_id}",
     response_model=ClinicalItemRead,
@@ -231,6 +254,7 @@ def edit_clinical_item(
     if not changes:
         raise api_error(422, "nothing_to_change", "Send at least one field to change")
     edit_item(item, scope.user, changes, payload.reason)
+    _audit_item(db, scope, item, "item_edit")
     db.commit()
     db.refresh(item)
     return ClinicalItemRead.from_orm_item(item)
@@ -250,6 +274,7 @@ def reject_clinical_item(
     """Mark an extraction as wrong. It is excluded from summaries and alerts."""
     item = _item_in_scope(db, scope, item_id)
     reject_item(item, scope.user, payload.reason)
+    _audit_item(db, scope, item, "item_reject")
     db.commit()
     db.refresh(item)
     return ClinicalItemRead.from_orm_item(item)
@@ -268,6 +293,7 @@ def reset_clinical_item(
     """Return an item to pending review (undo an accept or a reject)."""
     item = _item_in_scope(db, scope, item_id)
     reset_item(item)
+    _audit_item(db, scope, item, "item_reset")
     db.commit()
     db.refresh(item)
     return ClinicalItemRead.from_orm_item(item)
