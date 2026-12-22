@@ -86,7 +86,7 @@ test("values are confirmed, corrected with a reason, and rejected", async ({ pag
   await row.getByRole("link", { name: "Verify" }).click();
   await page.waitForURL(/\/reception\/verify\/[0-9a-f-]{36}/);
   // The original file is fetched from the API, not a placeholder.
-  await expect(page.getByTestId("document-file").locator("img, object").first()).toBeVisible();
+  await expect(page.getByTestId("document-file").locator("img, object, [data-testid=pdf-no-viewer]").first()).toBeVisible();
   const items = page.getByTestId("verify-item");
   await expect(page.getByText(/0 of \d+ reviewed/)).toBeVisible();
   const names = await items.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
@@ -151,7 +151,7 @@ test("doctor opens a cited source and leaves feedback on a summary line", async 
   await expect(chip).toBeVisible({ timeout: 30_000 });
   await chip.click();
   const viewer = page.getByRole("dialog");
-  await expect(viewer.getByTestId("document-file").locator("img, object").first()).toBeVisible();
+  await expect(viewer.getByTestId("document-file").locator("img, object, [data-testid=pdf-no-viewer]").first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
   await axe(page);

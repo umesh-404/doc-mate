@@ -67,6 +67,7 @@ test("doctor snapshot reads in safety order with allergies pinned and sources on
   // The original file is shown from GET /documents/{id}/file.
   await expect(viewer.locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
   await axe(page);
 });
 
