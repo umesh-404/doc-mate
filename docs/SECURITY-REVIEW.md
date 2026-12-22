@@ -1,6 +1,7 @@
 # Security review (wave 3)
 
 Date: 2026-12-22. Base: `main-iedi6g` at `61ae739`.
+Follow-up on `85df012`: residual items 3 to 6 fixed (SR-15 to SR-18).
 
 ## Scope
 
@@ -63,7 +64,11 @@ Severity is for this deployment, where the data is health data under the DPDP Ac
 | SR-11 | Low | Caddy access log | Waiting-room display tokens (30 to 365 day credentials) were logged in the path of `/display/<token>` and `/api/display/<token>`, and shipped to OpenObserve (400 days). | Fixed: `multi_regexp` masks them. Verified by running `caddy:2.11.9-alpine` with the filter. | Manual (see Method) |
 | SR-12 | Low | `deploy/compose.prod.yml` | The internet-facing Caddy was on the `obs` network, reaching Valkey (no auth), GlitchTip's Postgres, cAdvisor (privileged) and the exporters. | Fixed: a new internal `edge-metrics` network holds only Caddy and the collector | `docker compose config` |
 | SR-13 | Medium | Frontend login `next=` | `safeNext` accepted `/\evil.example` and `/<TAB>/evil.example`. Browsers resolve both to `//evil.example`, an open redirect after sign-in. | Fixed: resolved with `URL` and kept only on the same origin | `safe-next.test.ts` |
-| SR-14 | Info | Caddy CSP for the web app | `object-src 'none'` blocks the source viewer's `<object data="blob:...">` PDF view in production. | Fixed: `object-src blob:`. Browser rendering **unverified**. | none (config) |
+| SR-14 | Info | Caddy CSP for the web app | `object-src 'none'` blocks the source viewer's `<object data="blob:...">` PDF view in production. | Fixed: `object-src blob:`, now in the app's own policy (SR-16). Chromium loads the blob PDF with no violation. | `csp.spec.ts` |
+| SR-15 | Medium | `POST /documents` `encounter_id` | Not checked. Confirmed: a reception user uploaded a document for patient A filed under patient B's encounter, at the same or another hospital (201). The FHIR export then names B's encounter as the document's context. An unknown id failed on the foreign key on Postgres only after the object was stored. | Fixed: the encounter must exist and belong to the patient, else 422 `invalid_encounter`, checked before storage | `test_sr15_*` |
+| SR-16 | Low | Web CSP | `script-src 'unsafe-inline'`: any HTML injection could run script. | Fixed: per-request nonce from `frontend/proxy.ts` (`lib/csp.ts`), `'strict-dynamic'`, no `'unsafe-inline'` script | `csp.test.ts`, `csp.spec.ts` |
+| SR-17 | Low | `POST /auth/mfa/setup` | No re-authentication: a stolen live session could enrol the attacker's authenticator. | Fixed: `{password}` required; 401 `invalid_credentials` is audited. Disable already needed password and code. | `test_mfa_setup_requires_*`, smoke `MFA setup asks for the password` |
+| SR-18 | Low | `deploy/compose.prod.yml` | The api had direct internet egress through `edge`; the worker through `egress`. | Fixed: both are on internal networks only and leave through an allow-listing Squid proxy | Local stack test (see below) |
 
 Controls checked and found sound (with tests where cheap):
 - CSRF covers multipart uploads (`test_csrf_applies_to_cookie_authenticated_multipart_uploads`).
@@ -106,17 +111,78 @@ Controls checked and found sound (with tests where cheap):
 2. **Hospital routes use `require_role`, not `require_action`.** These are
    `hospitals`, `visits` and `queue`. The matrix test accepts both, but these
    roles are not in POLICY or the matrix table.
-3. **`script-src 'unsafe-inline'`** remains in the web CSP. Next.js supports
-   per-request nonces from the proxy. Recommended.
-4. **`/auth/mfa/setup` needs no re-authentication.** A stolen live session
-   of a user whose role does not require MFA could enrol the attacker's
-   authenticator. Low; consider asking for the password.
-5. **The `api` container's only non-internal network is `edge`**, so it has
-   direct internet egress. Moving LLM calls to the worker, or making `edge`
-   reach only Caddy, would tighten this.
-6. **`POST /documents` does not check `encounter_id`** against the patient
-   or facility. Impact **unverified**: no read path joins documents by
-   encounter today.
+3. **`script-src 'unsafe-inline'`: fixed (SR-16).**
+   - `frontend/proxy.ts` sets the policy with a fresh 128-bit nonce on every
+     response it handles: `script-src 'self' 'nonce-…' 'strict-dynamic'`,
+     with no `'unsafe-inline'`, and `'unsafe-eval'` only under `next dev`. Next 16.5
+     reads the nonce from the CSP header and puts it on its scripts (checked
+     in `next/dist/server/app-render/get-script-nonce-from-header.js` and the
+     bundled guide `app/guides/content-security-policy.md`).
+   - Static rendering: `next build` listed every route as dynamic (ƒ) before
+     and after the change, because the root layout reads cookies. No page lost
+     static optimisation.
+   - Where the policy lives: Next owns the page policy. Caddy's `header ?`
+     default is written only when the upstream response has none (shown with
+     `caddy:2.11.9-alpine`: an upstream CSP passes through unchanged, a
+     response without one gets the default). The default now has no inline
+     script, so a page that somehow lacks the nonce fails closed.
+   - The theme comes from the cookie in server HTML (`data-theme`), with no
+     inline script. The service worker registers under `worker-src 'self'`.
+     A navigation it caches keeps its own CSP header and matching nonce.
+   - `style-src` keeps `'unsafe-inline'`. React `style` attributes cannot
+     carry a nonce, and a nonce in `style-src` would make browsers ignore
+     `'unsafe-inline'`. Accepted: styles cannot run script.
+   - `upgrade-insecure-requests` was dropped. All subresources are
+     same-origin, Caddy sends HSTS, and the directive breaks the plain-HTTP
+     local runs of the production build.
+   - Proof: `tests/e2e/csp.spec.ts` (production standalone build, Chromium)
+     loads sign-in, the doctor snapshot with charts and the blob-PDF viewer,
+     the waiting-room display and the service worker. It fails on any
+     `securitypolicyviolation` event or CSP console message. It also checks
+     that three responses carry three different nonces, each matching every
+     `<script>` tag. Negative controls: with `object-src 'none'` the PDF test
+     failed on an `object-src` violation; with the nonce removed from the
+     header every page test failed.
+4. **MFA re-authentication: fixed (SR-17).** `/auth/mfa/setup` takes
+   `{password}`. `/auth/mfa/disable` already took password and code. The web
+   client asks for the password before it shows a secret. The client also no
+   longer treats a 401 about a credential in the body (`invalid_credentials`,
+   `mfa_invalid`) as an expired session: it used to refresh, retry the same
+   wrong value and sign the user out (this also affected change-password and
+   a wrong enrolment code).
+5. **api egress: fixed (SR-18).**
+   - The api and worker sit only on internal networks (`app`, `data`, `obs`,
+     `proxy`). Their one way out is `egress-proxy` (Squid 7.7,
+     `ubuntu/squid:7.2-26.04_stable` by digest), which is read-only, has no
+     capabilities and runs unprivileged.
+   - It accepts clients from `172.30.7.0/24` only, and allows `CONNECT` to
+     port 443 only for `deploy/egress-proxy/allowlist.txt`:
+     `asia-south1-aiplatform.googleapis.com`, `oauth2.googleapis.com`,
+     `api.sarvam.ai` and the S3 host. There is no TLS interception.
+   - Caddy and web reach the api over the internal `app` network; web lost
+     internet access too, which it never needed.
+   - Checked: `docker compose config`. A local stack with the same networks
+     (stock Caddy publishing a port, a stand-in api, the proxy) showed:
+     - the api had no direct route;
+     - an allowed host was tunnelled (`TCP_TUNNEL/200`), another got
+       `TCP_DENIED/403`;
+     - the api saw Caddy as `172.30.6.10`.
+   - Libraries checked with installed versions against the proxy: httpx
+     0.29, the LiteLLM 1.114 `HTTPHandler`, google-auth 2.63 through
+     requests 2.34, and botocore 1.45 each sent `CONNECT` through
+     `HTTPS_PROXY`; `aiplatform.googleapis.com` (global) and
+     `example.com` were refused.
+   - The LiteLLM cost-map fetch (`raw.githubusercontent.com`) is already
+     off (`LITELLM_LOCAL_MODEL_COST_MAP`), and the proxy would refuse it.
+   - Residual: clamav (freshclam), postgres (pgBackRest repo2), openobserve
+     (S3) and glitchtip (SMTP) still use the `egress` network directly. None
+     handles requests from the internet.
+   - **Owner action:** if object storage is not AWS `ap-south-1`, put the
+     provider's S3 host in the allow-list before the first deploy. Otherwise
+     uploads, file views and `/health/ready` fail closed.
+6. **`encounter_id` on upload: fixed (SR-15).** The impact was confirmed (see
+   the table). The check was not in place before; the test failed on the
+   unfixed code.
 7. **Offline cache key.** The key is non-extractable but stored in IndexedDB
    in the same profile, as documented in `lib/offline/crypto.ts`. Shared
    terminals need full-disk encryption and OS accounts per user.
@@ -127,8 +193,8 @@ Controls checked and found sound (with tests where cheap):
 
 - Decide item 1 and update `docs/api/auth-admin.md` and `platform.md` to match.
 - Move the hospital, visit and queue routes onto named `require_action` actions.
-- Add a nonce-based CSP in `frontend/proxy.ts` and drop `'unsafe-inline'`.
 - Run an authenticated DAST pass (for example OWASP ZAP) against a staging
-  stack behind the real Caddy. Include a browser check of SR-07 and SR-14.
+  stack behind the real Caddy. Include a browser check of SR-07, and of the CSP in Firefox and Safari
+  (only Chromium was tested).
 - Fuzz the PDF path with hostile files (deep object trees, huge images,
   JBIG2 and JPX streams) in a memory-limited worker.
