@@ -17,17 +17,17 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { hydrateCache, isCacheableKey, serialiseKey, writeCache } from "./cache";
-import type { OutboxRecord } from "./db";
 import {
   discardOutboxItem,
   listOutbox,
   reconcileInterrupted,
   replayOutbox,
-  requestBackgroundSync,
   retryOutboxItem,
   subscribeOutbox,
+  type OutboxView,
 } from "./outbox";
 
 /** While anything is queued, retry on a slow timer as well as on `online`. */
@@ -41,7 +41,7 @@ type OfflineContextValue = {
   hydrated: boolean;
   /** When this query key last came back from the server, or null if never. */
   lastSyncedAt: (key: QueryKey) => number | null;
-  outbox: OutboxRecord[];
+  outbox: OutboxView[];
   pendingCount: number;
   attentionCount: number;
   syncing: boolean;
@@ -52,6 +52,15 @@ type OfflineContextValue = {
 
 const OfflineContext = createContext<OfflineContextValue | null>(null);
 
+function subscribeOnline(fn: () => void): () => void {
+  window.addEventListener("online", fn);
+  window.addEventListener("offline", fn);
+  return () => {
+    window.removeEventListener("online", fn);
+    window.removeEventListener("offline", fn);
+  };
+}
+
 function readOnline(): boolean {
   if (typeof navigator === "undefined") return true;
   return navigator.onLine !== false;
@@ -59,11 +68,11 @@ function readOnline(): boolean {
 
 export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient();
-  // Server render and first paint assume online; the mount effect corrects it.
-  const [online, setOnline] = useState(true);
+  // Server snapshot assumes online; the client snapshot follows the browser.
+  const online = useSyncExternalStore(subscribeOnline, readOnline, () => true);
   const [hydrated, setHydrated] = useState(false);
   const [fetchedAt, setFetchedAt] = useState<Record<string, number>>({});
-  const [outbox, setOutbox] = useState<OutboxRecord[]>([]);
+  const [outbox, setOutbox] = useState<OutboxView[]>([]);
   const [syncing, setSyncing] = useState(false);
   const syncingRef = useRef(false);
 
@@ -92,7 +101,6 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   /* ---- startup: purge, hydrate, reconcile ---- */
   useEffect(() => {
     let active = true;
-    setOnline(readOnline());
 
     void (async () => {
       // hydrateCache drops anything past the TTL before seeding the client.
@@ -134,33 +142,14 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
   /* ---- connectivity transitions ---- */
   useEffect(() => {
     const goOnline = () => {
-      setOnline(true);
-      void requestBackgroundSync();
       void runReplay();
       // Paused queries resume on their own, but a nudge makes the snapshot
       // refresh the moment the link returns rather than on next focus.
       void qc.invalidateQueries();
     };
-    const goOffline = () => setOnline(false);
     window.addEventListener("online", goOnline);
-    window.addEventListener("offline", goOffline);
-    return () => {
-      window.removeEventListener("online", goOnline);
-      window.removeEventListener("offline", goOffline);
-    };
+    return () => window.removeEventListener("online", goOnline);
   }, [qc, runReplay]);
-
-  /* ---- the service worker's Background Sync wakes us to do the replay ---- */
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-    const onMessage = (event: MessageEvent) => {
-      if ((event.data as { type?: string } | null)?.type === "REPLAY_OUTBOX") {
-        void runReplay();
-      }
-    };
-    navigator.serviceWorker.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
-  }, [runReplay]);
 
   /* ---- slow retry tick while work is queued ---- */
   const hasPending = outbox.some((i) => i.state === "pending" || i.state === "inflight");
@@ -241,13 +230,10 @@ export function usePendingFor(patientId: string | null) {
   const { outbox } = useOffline();
   return useMemo(() => {
     const documents = outbox.filter(
-      (i) =>
-        i.kind === "upload_document" &&
-        (!patientId ||
-          (i.payload as { patientId?: string }).patientId === patientId),
+      (i) => i.kind === "upload_document" && (!patientId || i.meta.patientId === patientId),
     );
     const patients = outbox.filter((i) => i.kind === "create_patient");
-    const verifications = outbox.filter((i) => i.kind === "verify_document");
+    const verifications = outbox.filter((i) => i.kind === "verify_items");
     return { documents, patients, verifications };
   }, [outbox, patientId]);
 }
