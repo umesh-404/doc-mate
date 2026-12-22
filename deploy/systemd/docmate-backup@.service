@@ -1,0 +1,16 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+# Instance = backup.sh subcommand: full, diff, incr, check, verify, metrics.
+[Unit]
+Description=Doc-mate pgBackRest %i
+Requires=docker.service
+After=docker.service docmate-secrets.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+ExecStart=/srv/docmate/current/backup/backup.sh %i
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=12h

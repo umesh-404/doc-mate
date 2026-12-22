@@ -1,0 +1,12 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Weekly pgBackRest repository verify
+
+[Timer]
+OnCalendar=Wed *-*-* 03:00:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=10m
+Unit=docmate-backup@verify.service
+
+[Install]
+WantedBy=timers.target

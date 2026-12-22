@@ -1,0 +1,13 @@
+# Installed by deploy/host/provision.sh into /etc/systemd/system/.
+[Unit]
+Description=Doc-mate monthly restore drill
+Requires=docker.service
+After=docker.service docmate-secrets.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+ExecStart=/srv/docmate/current/backup/restore-drill.sh --repo 2
+Nice=15
+TimeoutStartSec=6h
