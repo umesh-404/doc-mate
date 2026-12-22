@@ -47,9 +47,11 @@ def _llm_plain(sections: list[dict], lang: str) -> str | None:
         import json
 
         from app.core.config import settings
-        from app.llm import provider  # provider SDK confined to app.llm
+        from app.llm import models, provider  # provider SDK confined to app.llm
 
-        model = (settings.llm_model_reasoning or "").strip() or "gpt-4o-mini"
+        model = models.reasoning_model(settings)
+        if not model:
+            return None
         system = (
             "You rewrite a structured clinical summary as a short, simple, "
             "patient-friendly paragraph in the language with ISO code "
@@ -70,7 +72,9 @@ def _llm_plain(sections: list[dict], lang: str) -> str | None:
 
 def plain_language(sections: list[dict], lang: str) -> str:
     """Return a patient-friendly narrative of ``sections`` in ``lang``."""
-    if not translate.is_stub_mode():
+    from app.llm import service as llm
+
+    if not llm.is_stub_mode():
         out = _llm_plain(sections, lang)
         if out:
             return out

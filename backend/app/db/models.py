@@ -357,6 +357,16 @@ class ClinicalItem(TimestampMixin, Base):
 # ---------------------------------------------------------------------------
 class Chunk(TimestampMixin, Base):
     __tablename__ = "chunks"
+    __table_args__ = (
+        # Approximate nearest-neighbour index for cosine distance (pgvector
+        # >= 0.5.0; migration 0007). Ignored by SQLite.
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     patient_id: Mapped[uuid.UUID] = mapped_column(

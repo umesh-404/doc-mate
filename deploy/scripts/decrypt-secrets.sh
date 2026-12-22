@@ -51,3 +51,26 @@ for src in "${files[@]}"; do
   mv -f "$tmp" "$dst"
   echo "decrypted $name"
 done
+
+# JSON credential files (e.g. vertex-sa.enc.json -> vertex-sa.json) are
+# bind-mounted read-only into the api and worker containers, which run as
+# uid 10001, so the file is handed to that uid (mode 0400). That needs root;
+# docmate-secrets.service runs this script as root at boot.
+app_uid="${APP_UID:-10001}"
+json_files=("$secrets_src"/*.enc.json)
+for src in "${json_files[@]}"; do
+  name="$(basename "$src" .enc.json)"
+  dst="$out_dir/$name.json"
+  tmp="$(mktemp "$out_dir/.$name.XXXXXX")"
+  SOPS_AGE_KEY_FILE="$key_file" sops decrypt \
+    --input-type json --output-type json "$src" > "$tmp"
+  if [[ $EUID -eq 0 ]]; then
+    chown "$app_uid:$app_uid" "$tmp"
+    chmod 0400 "$tmp"
+  else
+    echo "warning: not root, $name.json stays owned by $(id -un); uid $app_uid cannot read it" >&2
+    chmod 0600 "$tmp"
+  fi
+  mv -f "$tmp" "$dst"
+  echo "decrypted $name.json"
+done

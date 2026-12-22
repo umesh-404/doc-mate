@@ -33,7 +33,7 @@ def test_extract_document_shape_and_determinism() -> None:
     payload = b"fake prescription image bytes"
     result = llm.extract_document(payload, "image/jpeg", "prescription", seed="doc-1")
 
-    assert set(result.keys()) == {"extracted_text", "items"}
+    assert {"extracted_text", "items"} <= set(result.keys())
     assert isinstance(result["extracted_text"], str)
     assert result["extracted_text"]
     assert isinstance(result["items"], list)

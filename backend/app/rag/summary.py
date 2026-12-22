@@ -23,7 +23,7 @@ from app.rag.retrieval import (
     retrieve_narrative,
 )
 from app.safety.alerts import build_alerts
-from app.safety.grounding import check_grounding
+from app.safety.faithfulness import check_faithfulness, completeness_gate, incomplete_flag
 from app.schemas.summary import SummaryRead
 
 logger = logging.getLogger("docmate.rag")
@@ -210,7 +210,19 @@ def generate_patient_summary(
     # are deterministic and run identically in stub mode (no LLM/network).
     # Grounding is graded against structured facts *and* retrieved prose, so a
     # line quoting a discharge summary verifies against the source words.
-    sections, grounding = check_grounding(sections, context + narrative)
+    sections, grounding = check_faithfulness(
+        sections, context + narrative, summary_ref=f"patient:{patient_id}"
+    )
+    # Completeness gate: every verified allergy and high-alert medicine must
+    # be in the summary, or it is marked incomplete with a flag naming them.
+    completeness = completeness_gate(sections, context)
+    gate_flag = incomplete_flag(completeness, context)
+    if gate_flag is not None:
+        flags = next((s for s in sections if s.get("key") == "flags"), None)
+        if flags is None:
+            flags = {"key": "flags", "title": "Flags", "items": []}
+            sections.append(flags)
+        flags["items"] = [gate_flag] + list(flags.get("items", []))
     # Alerts are computed from verified structured facts only — narrative
     # prose and unconfirmed extractions must never drive a safety alert.
     alerts = build_alerts(context)
@@ -259,6 +271,7 @@ def generate_patient_summary(
             },
             # Persisted inside the existing JSON payload — no new DB columns.
             "grounding": grounding,
+            "completeness": completeness,
             "alerts": alerts,
         },
     )
@@ -298,5 +311,6 @@ def build_summary_read(summary: Summary, db: Session | None = None) -> SummaryRe
         alerts=meta.get("alerts") or [],
         covered_document_ids=meta.get("covered_document_ids") or [],
         unverified_item_count=int(meta.get("unverified_item_count") or 0),
+        completeness=meta.get("completeness"),
         is_stale=summary_is_stale(db, summary.patient_id, summary) if db is not None else None,
     )

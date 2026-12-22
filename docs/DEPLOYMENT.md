@@ -166,6 +166,7 @@ Plaintext never touches a disk. Templates: `deploy/secrets/*.env.example`.
 | `openobserve`, `glitchtip`, `glitchtip-db` | observability services |
 | `caddy`, `crowdsec` | bouncer keys (`CROWDSEC_BOUNCER_KEY` = `BOUNCER_KEY_caddy`) |
 | `backup` | host rclone sync (documents bucket to offsite bucket) |
+| `vertex-sa` (JSON) | api, worker: the Vertex AI service-account key. `deploy/secrets/vertex-sa.enc.json` is decrypted to `/run/docmate/secrets/vertex-sa.json`, owned by uid 10001, mode 0400, and bind-mounted read-only at `/run/secrets/vertex-sa.json`. Create it with `sops encrypt --input-type json --output-type json --filename-override vertex-sa.enc.json key.json > vertex-sa.enc.json && shred -u key.json`. The stack will not start without it. |
 
 Key handling:
 

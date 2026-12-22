@@ -126,6 +126,10 @@ def gather_context(db: Session, patient_id: uuid.UUID) -> list[dict]:
                 "review_status": item.review_status,
                 "document_id": str(item.source_document_id),
                 "citation_label": label,
+                "item_id": str(item.id),
+                # Formulary result written at extraction (app.ingestion.postprocess).
+                "high_alert": bool(((item.data or {}).get("formulary") or {}).get("high_alert")),
+                "formulary_name": ((item.data or {}).get("formulary") or {}).get("name"),
             }
         )
     return context
@@ -187,7 +191,7 @@ def _as_floats(value) -> list[float]:
 def _cosine(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
         return 0.0
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = sum(x * y for x, y in zip(a, b, strict=True))
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
     if na == 0.0 or nb == 0.0:

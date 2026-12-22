@@ -32,10 +32,10 @@ from app.db.models import (
     ReviewStatus,
 )
 from app.fhir.mapping import citation_prefix_for
+from app.ingestion.postprocess import shape_items
 from app.llm import service as llm
 
 logger = logging.getLogger("docmate.ingestion")
-
 
 
 class PermanentIngestionError(Exception):
@@ -245,9 +245,14 @@ def extract_document(db: Session, document: Document) -> int:
         document.content_type,
         document.doc_type.value,
         seed=seed,
+        document_id=str(document.id),
+        filename=document.filename,
     )
     document.extracted_text = result.get("extracted_text") or ""
-    count, confidences, item_dates = _upsert_items(db, document, result.get("items") or [])
+    # Deterministic contract shaping (value_num, units, ranges, flags,
+    # formulary, citation, model/version), identical for stub and real mode.
+    items = shape_items(result.get("items") or [], model=result.get("model") or "unknown")
+    count, confidences, item_dates = _upsert_items(db, document, items)
     document.confidence = (
         round(sum(confidences) / len(confidences), 3) if confidences else None
     )
@@ -279,7 +284,7 @@ def index_document_chunks(db: Session, document: Document) -> int:
     citation_label = _citation_label(document.doc_type, doc_date)
     chunks = chunk_text(document.extracted_text or "")
     embeddings = llm.embed(chunks) if chunks else []
-    for text, vector in zip(chunks, embeddings):
+    for text, vector in zip(chunks, embeddings, strict=True):
         db.add(
             Chunk(
                 patient_id=document.patient_id,
@@ -336,7 +341,7 @@ def ingest_document(db: Session, document: Document) -> Document:
         )
         return document
 
-    except Exception as exc:  # fail loud, but never leak PHI into logs
+    except Exception as exc:  # noqa: BLE001 - fail loud, but never leak PHI into logs
         db.rollback()
         document = db.get(Document, document.id) or document
         document.status = DocumentStatus.failed

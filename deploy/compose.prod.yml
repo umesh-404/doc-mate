@@ -200,6 +200,16 @@ services:
       OTEL_SERVICE_NAME: docmate-api
     env_file:
       - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    volumes:
+      # Vertex AI service-account key, decrypted to tmpfs from
+      # deploy/secrets/vertex-sa.enc.json. Required in production; the stack
+      # refuses to start without it rather than creating an empty path.
+      - type: bind
+        source: ${SECRETS_DIR:-/run/docmate/secrets}/vertex-sa.json
+        target: /run/secrets/vertex-sa.json
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=512m
     networks:
@@ -228,6 +238,16 @@ services:
       OMP_THREAD_LIMIT: "1"     # one Tesseract thread per job; concurrency scales jobs
     env_file:
       - ${SECRETS_DIR:-/run/docmate/secrets}/app.env
+    volumes:
+      # Vertex AI service-account key, decrypted to tmpfs from
+      # deploy/secrets/vertex-sa.enc.json. Required in production; the stack
+      # refuses to start without it rather than creating an empty path.
+      - type: bind
+        source: ${SECRETS_DIR:-/run/docmate/secrets}/vertex-sa.json
+        target: /run/secrets/vertex-sa.json
+        read_only: true
+        bind:
+          create_host_path: false
     tmpfs:
       - /tmp:size=2g
     networks:

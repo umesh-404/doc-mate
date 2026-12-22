@@ -1,0 +1,25 @@
+{
+  "_provenance": {
+    "list": "ISMP List of High-Alert Medications in Acute Care Settings (Institute for Safe Medication Practices), 2024 edition (dated 9 January 2024; announced in ISMP Medication Safety Alert! Acute Care, 11 January 2024)",
+    "url": "https://www.ismp.org/system/files/resources/2024-01/ISMP_HighAlert_AcuteCare_List_010924_MS5760.pdf",
+    "how_verified": "The ISMP site was not reachable from the build environment. Only categories and example drugs quoted in search-result extracts of the 2024 and 2018 ISMP acute-care lists were used. Categories without a quoted example (for example inotropic IV agents, moderate sedation agents, epidural and intrathecal medicines) are recorded with no drug names and are not matched by name. Re-check every entry against the PDF before clinical use.",
+    "licence": "The ISMP list is copyrighted by ISMP. Only category names and drug names (facts) are recorded here, with attribution; the list itself is not reproduced.",
+    "route_note": "Several ISMP entries are route-specific (for example IV adrenergic agonists, potassium chloride injection concentrate, tranexamic acid injection). Doc-mate flags the drug whatever the route, which over-flags on purpose: a flag only forces closer human review.",
+    "retrieved": "2026-12-22"
+  },
+  "categories": [
+    {"id": "insulin", "label": "Insulin, all forms (subcutaneous and IV)", "name_prefixes": ["insulin"]},
+    {"id": "anticoagulants", "label": "Anticoagulants (e.g. warfarin, LMWH, unfractionated heparin)", "names": ["warfarin", "heparin", "enoxaparin"]},
+    {"id": "opioids", "label": "Opioids, all routes", "nlem_sections": ["2.2"]},
+    {"id": "antineoplastics", "label": "Chemotherapeutic agents, parenteral and oral", "nlem_sections": ["7.1"]},
+    {"id": "adrenergic_agonists_iv", "label": "Adrenergic agonists, IV (e.g. epinephrine, phenylephrine, norepinephrine)", "names": ["adrenaline", "epinephrine", "phenylephrine", "noradrenaline", "norepinephrine"]},
+    {"id": "adrenergic_antagonists_iv", "label": "Adrenergic antagonists, IV (e.g. propranolol, metoprolol, labetalol)", "names": ["propranolol", "metoprolol", "labetalol"]},
+    {"id": "sulfonylureas_oral", "label": "Sulfonylurea hypoglycaemics, oral (e.g. glimepiride, glipizide, glyburide, tolbutamide)", "names": ["glimepiride", "glipizide", "glyburide", "glibenclamide", "tolbutamide"]},
+    {"id": "methotrexate_non_oncologic", "label": "Methotrexate, oral, non-oncologic use", "names": ["methotrexate"]},
+    {"id": "potassium_chloride_concentrate", "label": "Potassium chloride for injection concentrate", "names": ["potassium chloride"]},
+    {"id": "tranexamic_acid_injection", "label": "Tranexamic acid injection (added 2024)", "names": ["tranexamic acid"]},
+    {"id": "inotropic_iv", "label": "Inotropic medications, IV", "names": []},
+    {"id": "sedation_agents", "label": "Moderate and minimal sedation agents", "names": []},
+    {"id": "epidural_intrathecal", "label": "Epidural and intrathecal medications", "names": []}
+  ]
+}

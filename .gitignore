@@ -41,3 +41,8 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# De-identified gold sets hold patient-derived data: never commit them.
+gold-set/
+gold_set/
+backend/gold-set/

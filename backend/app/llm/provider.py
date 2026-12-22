@@ -1,24 +1,30 @@
-"""Real provider calls via LiteLLM.
+"""Real provider calls through LiteLLM.
 
-This is the ONLY module permitted to import a provider SDK / LiteLLM (see
-PROJECT.md section 10). Everything here is reached exclusively through
-:mod:`app.llm.service`, and only when a provider + API key are configured;
-otherwise the deterministic stubs in :mod:`app.llm.stub` are used.
+This is the only module that calls LiteLLM (PROJECT.md section 10); Sarvam's
+HTTP API is in :mod:`app.llm.sarvam`. Everything is reached through
+:mod:`app.llm.service`, and only in real mode.
 
-LiteLLM (and every optional parsing dependency) is imported lazily inside each
-function so the app still imports and starts with the packages absent (offline /
-stub-only deployments never pay for them, and a missing key never crashes at
-import).
+Production route: Gemini on Vertex AI, ``vertex_location`` asia-south1
+(``vertex_ai/`` models; residency rules in :mod:`app.llm.residency`).
+Self-hosted Ollama / vLLM servers work through the same calls with
+``LLM_API_BASE``.
 
-Real-mode safety rules (PROJECT.md section 4):
-  * Never fabricate clinical values — the model is instructed to extract only
-    what is literally present; unreadable fields are omitted, never guessed.
-  * Imaging/scan films get a neutral caption + embedded text only, never a
-    pathology read.
-  * Every summary line must cite a real source document; lines whose citations
-    do not resolve to a provided document id are dropped here, not trusted.
-  * On unrecoverable model/parse failure we raise, so the pipeline marks the
-    document ``failed`` (faithful status reporting) rather than inventing data.
+Structured output: the request carries ``response_format`` = ``{"type":
+"json_schema", ...}``. For Vertex Gemini models LiteLLM sends it as
+``generationConfig.response_mime_type = application/json`` plus
+``response_json_schema`` (checked against LiteLLM 1.114). The schemas use
+only ``type``, ``properties``, ``required``, ``items`` and string ``enum``,
+which Vertex documents as supported; optional fields are left out of
+``required`` rather than made nullable. Every reply is validated again here
+with pydantic, so a provider that ignores the schema cannot slip malformed
+data through.
+
+Failure policy (fail closed): timeouts and transient errors are retried by
+LiteLLM (``LLM_MAX_RETRIES``, ``LLM_TIMEOUT_SECONDS``). A reply that still
+fails validation after one repair round, or any provider error, raises
+:class:`LLMProviderError`; the pipeline then marks the document ``failed``.
+Nothing is ever fabricated. Logs carry ids, model names and exception types
+only.
 """
 
 from __future__ import annotations
@@ -27,23 +33,17 @@ import base64
 import json
 import logging
 import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import settings
+from app.llm import models, observability
 
 logger = logging.getLogger("docmate.llm")
 
-# Conservative generation limits. Kept here (not in global config) because they
-# are provider-call tuning, not app configuration.
-_COMPLETION_TIMEOUT = 90  # seconds per model call
-_NUM_RETRIES = 2  # LiteLLM-level retries for transient (network / 5xx) errors
-_MAX_ITEMS = 60  # guardrail: never accept an unbounded item list from a model
-_ALLOWED_KINDS = {
-    "observation",
-    "medication",
-    "allergy",
-    "condition",
-    "procedure",
-}
+_MAX_ITEMS = 80
+_ALLOWED_KINDS = ("observation", "medication", "allergy", "condition", "procedure")
 _SECTION_TITLES: dict[str, str] = {
     "complaint": "Current complaint / reason for visit",
     "problems": "Active problems & chronic conditions",
@@ -57,153 +57,330 @@ _SECTION_ORDER = list(_SECTION_TITLES.keys())
 
 
 class LLMProviderError(RuntimeError):
-    """Raised when a real provider call fails unrecoverably.
+    """A real provider call failed unrecoverably.
 
-    The message deliberately carries only provider/model/parse context — never
-    document content — so it is safe to surface as a document ``error_reason``.
+    The message carries provider/model/parse context only, never document
+    content, so it is safe to log.
     """
 
 
-def _model(name: str | None, fallback: str) -> str:
-    return (name or "").strip() or fallback
-
-
 # ---------------------------------------------------------------------------
-# JSON extraction / repair
+# Call plumbing
 # ---------------------------------------------------------------------------
-def _loads_lenient(text: str) -> dict:
-    """Parse a JSON object out of a model reply that may be wrapped/noisy.
+def _call_kwargs(model: str, purpose: str, **ids: object) -> dict:
+    observability.configure()
+    kwargs: dict = {
+        "model": model,
+        "timeout": settings.llm_timeout_seconds,
+        "num_retries": settings.llm_max_retries,
+        "metadata": observability.metadata(purpose, **ids),
+    }
+    if settings.provider_name == "vertex_ai":
+        kwargs["vertex_project"] = settings.vertex_project
+        kwargs["vertex_location"] = settings.vertex_location
+        cred = settings.vertex_credentials_path()
+        if cred and not settings.vertex_use_adc:
+            kwargs["vertex_credentials"] = cred
+        if settings.vertex_request_type:
+            kwargs["extra_headers"] = {"X-Vertex-AI-LLM-Request-Type": settings.vertex_request_type}
+    if settings.llm_api_base:
+        kwargs["api_base"] = settings.llm_api_base
+    return kwargs
 
-    Handles the common ways a model breaks strict JSON: markdown ```json
-    fences, leading/trailing prose, and a trailing comma. Raises
-    :class:`ValueError` if no object can be recovered.
-    """
-    if not text or not text.strip():
-        raise ValueError("empty model reply")
 
-    candidate = text.strip()
-
-    # Strip a fenced code block if present (```json ... ``` or ``` ... ```).
+def _strip_fences(text: str) -> str:
+    candidate = (text or "").strip()
     fence = re.search(r"```(?:json)?\s*(.+?)\s*```", candidate, re.DOTALL)
     if fence:
         candidate = fence.group(1).strip()
-
-    try:
-        return json.loads(candidate)
-    except json.JSONDecodeError:
-        pass
-
-    # Fall back to the outermost brace-delimited object.
-    start = candidate.find("{")
-    end = candidate.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        inner = candidate[start : end + 1]
-        # Drop trailing commas before a closing brace/bracket.
-        inner = re.sub(r",\s*([}\]])", r"\1", inner)
-        return json.loads(inner)
-
-    raise ValueError("no JSON object found in model reply")
+    if not candidate.startswith("{"):
+        start, end = candidate.find("{"), candidate.rfind("}")
+        if start != -1 and end > start:
+            candidate = candidate[start : end + 1]
+    return candidate
 
 
-def _completion_json(model: str, system: str, user_content) -> dict:
-    """Call a chat model and return a parsed JSON object.
+def _loads_lenient(text: str) -> dict:
+    """Parse a JSON object out of a reply (fences / surrounding prose tolerated)."""
+    if not text or not text.strip():
+        raise ValueError("empty model reply")
+    data = json.loads(_strip_fences(text))
+    if not isinstance(data, dict):
+        raise ValueError("model reply is not a JSON object")
+    return data
 
-    Strategy for production robustness:
-      1. Ask for a JSON object via ``response_format`` when the provider
-         supports it; retry once without it if the provider rejects the param.
-      2. Parse leniently (fences / surrounding prose tolerated).
-      3. On a parse failure, make ONE repair round-trip that hands the model its
-         own malformed output and asks for strict JSON only.
-      4. Anything still unparseable raises :class:`LLMProviderError`.
-    """
-    import litellm  # lazy: provider SDK confined to this module
+
+def _completion_json(
+    model: str,
+    system: str,
+    user_content,
+    *,
+    schema: dict | None = None,
+    schema_name: str = "reply",
+    validator: type[BaseModel] | None = None,
+    purpose: str = "completion",
+    **ids: object,
+) -> dict:
+    """Call a chat model for one JSON object, validated by ``validator``."""
+    import litellm  # noqa: PLC0415 - provider SDK confined to this module
 
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": user_content},
     ]
+    base = _call_kwargs(model, purpose, **ids)
+    if schema is not None:
+        base["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": schema_name, "schema": schema, "strict": True},
+        }
+    else:
+        base["response_format"] = {"type": "json_object"}
 
-    def _call(msgs, use_json_mode: bool) -> str:
-        kwargs = dict(
-            model=model,
-            messages=msgs,
-            temperature=0.0,
-            timeout=_COMPLETION_TIMEOUT,
-            num_retries=_NUM_RETRIES,
-        )
-        if use_json_mode:
-            kwargs["response_format"] = {"type": "json_object"}
-        response = litellm.completion(**kwargs)
-        return response["choices"][0]["message"]["content"] or ""
-
-    # 1. Primary attempt (JSON mode first, falling back if unsupported).
-    try:
-        raw = _call(messages, use_json_mode=True)
-    except Exception as exc:  # provider may reject response_format
-        logger.info(
-            "json-mode completion rejected (%s); retrying without response_format",
-            type(exc).__name__,
-        )
+    def _call(msgs) -> str:
         try:
-            raw = _call(messages, use_json_mode=False)
-        except Exception as exc2:  # noqa: BLE001 — surface as clean provider error
-            raise LLMProviderError(
-                f"completion failed for model '{model}': {type(exc2).__name__}"
-            ) from exc2
+            response = litellm.completion(messages=msgs, **base)
+        except Exception as exc:  # noqa: BLE001 - surface a clean, content-free error
+            raise LLMProviderError(f"completion failed for model '{model}': {type(exc).__name__}") from exc
+        choice = response["choices"][0]
+        content = choice["message"]["content"] or ""
+        finish = getattr(choice, "finish_reason", None) or (
+            choice.get("finish_reason") if isinstance(choice, dict) else None
+        )
+        if finish in ("length", "content_filter"):
+            raise LLMProviderError(f"model '{model}' stopped early: {finish}")
+        return content
 
+    def _parse(raw: str) -> dict:
+        data = _loads_lenient(raw)
+        if validator is not None:
+            return validator.model_validate(data).model_dump(exclude_none=True)
+        return data
+
+    raw = _call(messages)
     try:
-        return _loads_lenient(raw)
-    except ValueError:
-        logger.info("model reply was not valid JSON; attempting one repair pass")
+        return _parse(raw)
+    except (ValueError, ValidationError) as exc:
+        logger.info("model reply failed validation (%s); one repair round", type(exc).__name__)
+    repaired = _call(
+        messages
+        + [
+            {"role": "assistant", "content": raw},
+            {
+                "role": "user",
+                "content": "Your previous reply did not match the required JSON schema. Reply again "
+                "with only one valid JSON object that matches it exactly.",
+            },
+        ]
+    )
+    try:
+        return _parse(repaired)
+    except (ValueError, ValidationError) as exc:
+        raise LLMProviderError(f"model '{model}' returned invalid JSON: {type(exc).__name__}") from exc
 
-    # 3. Repair round-trip: feed the bad output back and demand strict JSON.
-    repair_messages = messages + [
-        {"role": "assistant", "content": raw},
-        {
-            "role": "user",
-            "content": (
-                "Your previous reply was not valid JSON. Reply again with ONLY a "
-                "single valid JSON object and no other text, no markdown fences."
-            ),
+
+# ---------------------------------------------------------------------------
+# Extraction schema
+# ---------------------------------------------------------------------------
+class ExtractedCitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    page: int | None = Field(default=None, ge=1)
+    bbox: list[float] | None = None
+    quote: str | None = Field(default=None, max_length=400)
+
+
+class ExtractedItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    kind: Literal["observation", "medication", "allergy", "condition", "procedure"]
+    label: str = Field(min_length=1, max_length=512)
+    value: str | None = Field(default=None, max_length=512)
+    unit: str | None = Field(default=None, max_length=64)
+    date: str | None = Field(default=None, max_length=40)
+    dose: str | None = Field(default=None, max_length=64)
+    reference_range_text: str | None = Field(default=None, max_length=200)
+    report_flag: str | None = Field(default=None, max_length=20)
+    confidence: float = Field(ge=0.0, le=1.0)
+    page: int | None = Field(default=None, ge=1)
+    bbox: list[float] | None = None
+    quote: str | None = Field(default=None, max_length=400)
+
+
+class ExtractionOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    transcription: str = Field(default="", max_length=200_000)
+    # Required: a reply without an items list is invalid, not "nothing found".
+    items: list[dict] = Field(max_length=200)
+
+
+def _opt_str(desc: str) -> dict:
+    return {"type": "string", "description": desc}
+
+
+EXTRACTION_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "transcription": _opt_str("Faithful transcription of the readable text on scanned pages and images."),
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": list(_ALLOWED_KINDS)},
+                    "label": _opt_str("Test or medicine name exactly as written, e.g. 'HbA1c', 'Tab Metformin 500 mg'."),
+                    "value": _opt_str("Result or dosing exactly as written, e.g. '7.8', '1-0-1'. Never a date."),
+                    "unit": _opt_str("Unit exactly as printed, e.g. 'mg/dL'."),
+                    "date": _opt_str("Date of the fact in ISO 8601 (YYYY-MM-DD) if printed."),
+                    "dose": _opt_str("Medicine strength as written, e.g. '500 mg'."),
+                    "reference_range_text": _opt_str("Reference range exactly as printed next to the result."),
+                    "report_flag": _opt_str("Flag printed next to the result: H, L, High, Low, * or similar."),
+                    "confidence": {"type": "number", "description": "0..1 reading certainty."},
+                    "page": {"type": "integer", "description": "1-based page number."},
+                    "bbox": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "description": "[x0, y0, x1, y1] of the source text, each 0..1 of page width/height.",
+                    },
+                    "quote": _opt_str("The exact source text for this fact, at most 200 characters."),
+                },
+                "required": ["kind", "label", "confidence"],
+            },
         },
-    ]
-    try:
-        repaired = _call(repair_messages, use_json_mode=False)
-        return _loads_lenient(repaired)
-    except Exception as exc:  # noqa: BLE001
-        raise LLMProviderError(
-            f"could not parse JSON from model '{model}': {type(exc).__name__}"
-        ) from exc
+    },
+    "required": ["items"],
+}
 
-
-# ---------------------------------------------------------------------------
-# Extraction
-# ---------------------------------------------------------------------------
 _EXTRACT_SYSTEM = (
-    "You are a clinical document extraction engine for an Indian government "
-    "hospital intake desk. Extract ONLY facts literally present in the "
-    "document. NEVER guess or infer medication names, doses, lab values, units, "
-    "or dates. If a value is unreadable or absent, omit that field (leave it "
-    "null) or omit the item entirely — do not fabricate. Lower the confidence "
-    "for anything faint, handwritten, or ambiguous. For imaging/scan films "
-    "(X-ray, MRI, CT, ultrasound) return ONLY a neutral one-line caption plus "
-    "any text printed on the film — never a pathology reading, impression, or "
-    "diagnosis. Do not add clinical interpretation of any kind.\n\n"
-    "Respond with a SINGLE JSON object (no prose, no markdown) of the form:\n"
-    "{\n"
-    '  "extracted_text": string,   // faithful transcription of readable text\n'
-    '  "items": [\n'
-    "    {\n"
-    '      "kind": "observation" | "medication" | "allergy" | "condition" | '
-    '"procedure",\n'
-    '      "label": string,        // e.g. "HbA1c", "Metformin 500mg"\n'
-    '      "value": string | null, // e.g. "7.8", "1-0-1"\n'
-    '      "unit": string | null,  // e.g. "%", "mg/dL"\n'
-    '      "date": string | null,  // ISO 8601 (YYYY-MM-DD) if present\n'
-    '      "confidence": number    // 0..1, your reading certainty\n'
-    "    }\n"
-    "  ]\n"
-    "}"
+    "You are a clinical document extraction engine for an Indian government hospital OPD. "
+    "Extract ONLY facts literally present in the document. NEVER guess or infer medicine "
+    "names, doses, lab values, units, ranges or dates; leave a field out when it is "
+    "unreadable or absent, and leave out an item you cannot read. Never put a date in the "
+    "value field. Copy names and values exactly as written, including brand names; do not "
+    "translate a brand to a generic. Lower the confidence for anything faint, handwritten "
+    "or ambiguous. For imaging films (X-ray, MRI, CT, ultrasound) return no findings: only "
+    "text printed on the film. Never add interpretation or a diagnosis. For every item give "
+    "the page, the exact quote it came from and, for images, its bounding box. Reply with "
+    "one JSON object matching the schema."
+)
+
+
+def extract_structured(content, doc_type: str, *, document_id: str | None = None) -> dict:
+    """One extraction call. ``content`` is a string or a list of message parts.
+
+    Returns ``{"transcription": str, "items": [ExtractedItem dicts],
+    "dropped": int, "model": str}``.
+    """
+    model = models.multimodal_model(settings)
+    if not model:
+        raise LLMProviderError("LLM_MODEL_MULTIMODAL is not configured")
+    data = _completion_json(
+        model,
+        _EXTRACT_SYSTEM,
+        content,
+        schema=EXTRACTION_SCHEMA,
+        schema_name="clinical_extraction",
+        validator=ExtractionOutput,
+        purpose="extract",
+        document_id=document_id,
+        doc_type=doc_type,
+    )
+    items: list[dict] = []
+    dropped = 0
+    for raw in (data.get("items") or [])[:_MAX_ITEMS]:
+        try:
+            items.append(ExtractedItem.model_validate(raw).model_dump())
+        except ValidationError:
+            dropped += 1
+    if dropped:
+        logger.info("extraction dropped %d invalid item(s) document=%s", dropped, document_id)
+    return {"transcription": data.get("transcription") or "", "items": items, "dropped": dropped, "model": model}
+
+
+def image_part(image_bytes: bytes, mime: str) -> dict:
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}
+
+
+# ---------------------------------------------------------------------------
+# Summary generation
+# ---------------------------------------------------------------------------
+class _SummaryCitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    document_id: str
+    label: str | None = None
+
+
+class _SummaryItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    text: str = Field(min_length=1, max_length=600)
+    severity: Literal["high", "med", "low"] | None = None
+    trend: Literal["up", "down", "flat"] | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    citations: list[_SummaryCitation] = Field(default_factory=list)
+
+
+class _SummarySection(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    key: Literal["complaint", "problems", "allergies", "medications", "labs", "encounters", "flags"]
+    title: str | None = None
+    items: list[_SummaryItem] = Field(default_factory=list)
+
+
+class SummaryOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    sections: list[_SummarySection]
+
+
+SUMMARY_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "sections": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string", "enum": _SECTION_ORDER},
+                    "title": {"type": "string"},
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {"type": "string"},
+                                "severity": {"type": "string", "enum": ["high", "med", "low"]},
+                                "trend": {"type": "string", "enum": ["up", "down", "flat"]},
+                                "confidence": {"type": "number"},
+                                "citations": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "document_id": {"type": "string"},
+                                            "label": {"type": "string"},
+                                        },
+                                        "required": ["document_id"],
+                                    },
+                                },
+                            },
+                            "required": ["text", "citations"],
+                        },
+                    },
+                },
+                "required": ["key", "items"],
+            },
+        }
+    },
+    "required": ["sections"],
+}
+
+_SUMMARY_SYSTEM = (
+    "You assemble a structured, citation-backed patient snapshot that a doctor reads in under "
+    "a minute. Use ONLY the facts in the payload; never add outside knowledge. Never state a "
+    "diagnosis, an impression or a treatment recommendation: organise and surface, the "
+    "doctor concludes. Every item in every section except 'flags' MUST cite at least one "
+    "document_id from the payload; omit any fact you cannot cite. Mention every allergy and "
+    "every medicine marked high_alert. Copy numbers, doses and units exactly. Put "
+    "uncertain, contradictory or missing-data notes under 'flags'. Write titles and text "
+    "in the requested language. Reply with one JSON object matching the schema."
 )
 
 
@@ -212,253 +389,55 @@ def _clamp_confidence(value) -> float | None:
         conf = float(value)
     except (TypeError, ValueError):
         return None
-    if conf < 0.0:
-        return 0.0
-    if conf > 1.0:
-        return 1.0
-    return round(conf, 3)
-
-
-def _normalize_items(raw_items) -> list[dict]:
-    """Guard/normalize model items to the pipeline contract shape.
-
-    Drops anything without a valid ``kind`` in the allowed set or without a
-    ``label``. Never invents missing values — absent fields stay ``None``.
-    """
-    norm: list[dict] = []
-    if not isinstance(raw_items, list):
-        return norm
-    for raw in raw_items[:_MAX_ITEMS]:
-        if not isinstance(raw, dict):
-            continue
-        kind = str(raw.get("kind") or "").strip().lower()
-        label = raw.get("label")
-        if kind not in _ALLOWED_KINDS or not label:
-            continue
-
-        def _clean(field):
-            v = raw.get(field)
-            if v is None:
-                return None
-            v = str(v).strip()
-            return v or None
-
-        norm.append(
-            {
-                "kind": kind,
-                "label": str(label).strip(),
-                "value": _clean("value"),
-                "unit": _clean("unit"),
-                "date": _clean("date"),
-                "confidence": _clamp_confidence(raw.get("confidence")),
-                "data": {"stub": False},
-            }
-        )
-    return norm
-
-
-def extract_document(
-    file_bytes: bytes,
-    mime: str | None,
-    doc_type: str,
-    seed: str | None = None,
-) -> dict:
-    """Extract text + structured clinical items from a document.
-
-    Images (and PDF pages, when they can be rendered) are sent to a
-    vision-capable model as base64 data URLs — the multimodal path that handles
-    scans and handwriting. Text-bearing PDFs / plain text are decoded and sent
-    as text. Returns ``{"extracted_text": str, "items": [...]}`` matching the
-    LLM-layer contract. Raises :class:`LLMProviderError` on unrecoverable
-    failure so the pipeline can mark the document ``failed`` rather than
-    fabricate.
-    """
-    model = _model(settings.llm_model_multimodal, "gpt-4o-mini")
-    mime = (mime or "application/octet-stream").lower()
-    hint = (
-        f"Document type hint: {doc_type}. Transcribe readable text and extract "
-        "clinical facts. Follow the safety rules exactly."
-    )
-
-    user_content: object
-    if mime.startswith("image/"):
-        user_content = [
-            {"type": "text", "text": hint},
-            _image_part(file_bytes, mime),
-        ]
-    elif mime == "application/pdf":
-        images = _pdf_page_images(file_bytes)
-        if images:
-            # Prefer the multimodal path: it survives scanned / photographed PDFs
-            # and handwriting that text extraction cannot read.
-            user_content = [{"type": "text", "text": hint}, *images]
-        else:
-            text = _decode_text(file_bytes, mime)
-            user_content = f"{hint}\n\nDocument text:\n\n{text}"
-    else:
-        text = _decode_text(file_bytes, mime)
-        user_content = f"{hint}\n\nDocument text:\n\n{text}"
-
-    data = _completion_json(model, _EXTRACT_SYSTEM, user_content)
-    return {
-        "extracted_text": str(data.get("extracted_text") or ""),
-        "items": _normalize_items(data.get("items")),
-    }
-
-
-def _image_part(image_bytes: bytes, mime: str) -> dict:
-    b64 = base64.b64encode(image_bytes).decode("ascii")
-    return {
-        "type": "image_url",
-        "image_url": {"url": f"data:{mime};base64,{b64}"},
-    }
-
-
-def _pdf_page_images(file_bytes: bytes, max_pages: int = 8) -> list[dict]:
-    """Render PDF pages to PNG image parts for the vision model.
-
-    Uses PyMuPDF if it is installed; returns ``[]`` when it is not, so the
-    caller falls back to text extraction. Never raises — rendering is a
-    best-effort enhancement.
-    """
-    try:
-        import io
-
-        import fitz  # PyMuPDF — optional; absent in minimal installs
-    except Exception:
-        return []
-
-    parts: list[dict] = []
-    try:
-        with fitz.open(stream=file_bytes, filetype="pdf") as pdf:
-            for page in pdf[:max_pages]:
-                pix = page.get_pixmap(dpi=150)
-                png = pix.tobytes("png")
-                parts.append(_image_part(png, "image/png"))
-    except Exception as exc:  # noqa: BLE001 — fall back to text on any failure
-        logger.info("pdf->image render failed (%s); using text path", type(exc).__name__)
-        return []
-    _ = io  # keep import local/obvious even if unused directly
-    return parts
-
-
-def _decode_text(file_bytes: bytes, mime: str) -> str:
-    """Best-effort text extraction for PDFs / plain text."""
-    if mime == "application/pdf":
-        try:
-            import io
-
-            from pypdf import PdfReader  # lazy optional dep
-
-            reader = PdfReader(io.BytesIO(file_bytes))
-            text = "\n".join((page.extract_text() or "") for page in reader.pages)
-            if text.strip():
-                return text
-        except Exception:
-            logger.info("pdf text extraction failed; falling back to raw decode")
-    return file_bytes.decode("utf-8", errors="replace")
-
-
-# ---------------------------------------------------------------------------
-# Summary generation
-# ---------------------------------------------------------------------------
-_SUMMARY_SYSTEM = (
-    "You assemble a structured, citation-backed patient snapshot for a doctor "
-    "to read in under a minute. You may ONLY use the clinical facts provided in "
-    "the payload; never add outside knowledge. You NEVER state a diagnosis, an "
-    "impression, or a treatment recommendation — you organize and surface, the "
-    "doctor concludes. Every item in every section EXCEPT 'flags' MUST cite at "
-    "least one of the provided document ids; if you cannot cite a fact, omit "
-    "it. Put uncertain, unverified, contradictory, or missing-data notes under "
-    "'flags'. Write all human-readable text in the requested language code.\n\n"
-    "Respond with a SINGLE JSON object (no prose, no markdown):\n"
-    "{\n"
-    '  "sections": [\n'
-    "    {\n"
-    '      "key": "complaint" | "problems" | "allergies" | "medications" | '
-    '"labs" | "encounters" | "flags",\n'
-    '      "title": string,\n'
-    '      "items": [\n'
-    "        {\n"
-    '          "text": string,\n'
-    '          "severity": "high" | "med" | "low" | null,\n'
-    '          "trend": "up" | "down" | "flat" | null,\n'
-    '          "confidence": number | null,\n'
-    '          "verified": boolean | null,\n'
-    '          "citations": [ { "document_id": string, "label": string } ]\n'
-    "        }\n"
-    "      ]\n"
-    "    }\n"
-    "  ]\n"
-    "}"
-)
+    return round(min(1.0, max(0.0, conf)), 3)
 
 
 def generate_summary(patient: dict, items: list[dict]) -> list[dict]:
-    """Generate citation-backed summary sections from grounded facts.
-
-    ``items`` are normalized clinical facts, each carrying ``document_id`` and
-    ``citation_label``. The model may only cite ids present here; any item whose
-    citations do not resolve (in a non-``flags`` section) is dropped. Output is
-    normalized to the canonical seven sections in order so the shape matches the
-    stub and the frontend, regardless of what the model returns.
-    """
-    model = _model(settings.llm_model_reasoning, "gpt-4o-mini")
+    model = models.reasoning_model(settings)
+    if not model:
+        raise LLMProviderError("LLM_MODEL_REASONING is not configured")
     language = patient.get("preferred_language") or patient.get("language") or "en"
     allowed_ids = {str(it.get("document_id")) for it in items if it.get("document_id")}
-
     payload = {
-        "patient": {
-            "full_name": patient.get("full_name"),
-            "age": patient.get("age"),
-            "sex": patient.get("sex"),
-            "language": language,
-        },
+        # Name and identifiers are not needed to summarise and are not sent.
+        "patient": {"age": patient.get("age"), "sex": patient.get("sex"), "language": language},
         "facts": items,
         "instruction": (
-            f"Write every title and text in language code '{language}'. Only "
-            "cite document ids that appear in facts[].document_id. Do not state "
-            "a diagnosis or treatment."
+            f"Write every title and text in language code '{language}'. Only cite document ids "
+            "that appear in facts[].document_id. Do not state a diagnosis or treatment."
         ),
     }
     data = _completion_json(
-        model, _SUMMARY_SYSTEM, json.dumps(payload, default=str, ensure_ascii=False)
+        model,
+        _SUMMARY_SYSTEM,
+        json.dumps(payload, default=str, ensure_ascii=False),
+        schema=SUMMARY_SCHEMA,
+        schema_name="patient_summary",
+        validator=SummaryOutput,
+        purpose="summary",
+        patient_id=patient.get("id"),
     )
-
-    raw_sections = data.get("sections")
-    by_key: dict[str, dict] = {}
-    if isinstance(raw_sections, list):
-        for section in raw_sections:
-            if not isinstance(section, dict):
-                continue
-            key = str(section.get("key") or "").strip().lower()
-            if key not in _SECTION_TITLES:
-                continue
-            by_key[key] = section
-
-    # Rebuild in canonical order, enforcing citation grounding.
+    by_key = {s["key"]: s for s in data.get("sections") or []}
     sections: list[dict] = []
     for key in _SECTION_ORDER:
         section = by_key.get(key, {})
         title = str(section.get("title") or "").strip() or _SECTION_TITLES[key]
         kept: list[dict] = []
         for item in section.get("items", []) or []:
-            if not isinstance(item, dict) or not item.get("text"):
-                continue
             cites = [
-                {"document_id": str(c.get("document_id")), "label": c.get("label") or "Source"}
-                for c in (item.get("citations") or [])
-                if isinstance(c, dict) and str(c.get("document_id")) in allowed_ids
+                {"document_id": str(c["document_id"]), "label": c.get("label") or "Source"}
+                for c in item.get("citations") or []
+                if str(c.get("document_id")) in allowed_ids
             ]
             if not cites and key != "flags":
-                continue  # citation rule: no source -> not shown
+                continue  # citation rule: no source, no line
             kept.append(
                 {
                     "text": str(item["text"]),
                     "severity": item.get("severity"),
                     "trend": item.get("trend"),
                     "confidence": _clamp_confidence(item.get("confidence")),
-                    "verified": item.get("verified"),
+                    "verified": None,
                     "citations": cites,
                 }
             )
@@ -467,44 +446,129 @@ def generate_summary(patient: dict, items: list[dict]) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Faithfulness judge
+# ---------------------------------------------------------------------------
+class _Verdict(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: int
+    verdict: Literal["entailed", "not_entailed", "unclear"]
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class JudgeOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    verdicts: list[_Verdict]
+
+
+JUDGE_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "verdicts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "verdict": {"type": "string", "enum": ["entailed", "not_entailed", "unclear"]},
+                    "reason": {"type": "string"},
+                },
+                "required": ["id", "verdict"],
+            },
+        }
+    },
+    "required": ["verdicts"],
+}
+
+_JUDGE_SYSTEM = (
+    "You check a clinical summary for faithfulness. For each claim, decide whether the "
+    "SOURCE text entails it: every fact, number, unit, dose, date, negation and direction "
+    "in the claim must be stated in or directly follow from the source. Wording may differ. "
+    "Answer 'entailed', 'not_entailed' (any part unsupported or contradicted) or 'unclear'. "
+    "Judge only against the given source, never outside knowledge. Reply with one JSON "
+    "object matching the schema, one verdict per claim id."
+)
+
+
+def judge_lines(pairs: list[dict], *, summary_ref: str | None = None) -> dict[int, dict]:
+    """Grade ``[{id, claim, source}]``. Returns ``{id: {verdict, reason}}``."""
+    if not pairs:
+        return {}
+    model = models.judge_model(settings)
+    data = _completion_json(
+        model,
+        _JUDGE_SYSTEM,
+        json.dumps({"claims": pairs}, ensure_ascii=False),
+        schema=JUDGE_SCHEMA,
+        schema_name="faithfulness",
+        validator=JudgeOutput,
+        purpose="faithfulness",
+        summary=summary_ref,
+    )
+    return {v["id"]: v for v in data.get("verdicts") or []}
+
+
+# ---------------------------------------------------------------------------
+# Translation through the LLM (used when Sarvam is not configured)
+# ---------------------------------------------------------------------------
+class _Translation(BaseModel):
+    translation: str = Field(min_length=1)
+
+
+def translate_text(text: str, lang: str) -> str:
+    model = models.reasoning_model(settings)
+    system = (
+        "You are a medical translation engine. Translate the user's text into the language "
+        f"with ISO code '{lang}'. Keep EXACTLY unchanged: all numbers, doses, units, lab "
+        "values, dates and medicine names. Keep negations ('no', 'not', 'denies') exact. "
+        "Do not add, remove or interpret any clinical fact."
+    )
+    data = _completion_json(
+        model,
+        system,
+        text,
+        schema={"type": "object", "properties": {"translation": {"type": "string"}}, "required": ["translation"]},
+        schema_name="translation",
+        validator=_Translation,
+        purpose="translate",
+    )
+    return data["translation"]
+
+
+# ---------------------------------------------------------------------------
 # Embeddings
 # ---------------------------------------------------------------------------
-def embed(texts: list[str]) -> list[list[float]]:
-    """Embed texts via the configured embedding model.
+def _one_input_per_request(model: str) -> bool:
+    # Vertex documents a single input text per request for gemini-embedding-001.
+    return model.endswith("gemini-embedding-001")
 
-    Returns one vector per input text, each of length ``EMBEDDING_DIM``. Raises
-    :class:`LLMProviderError` if the provider returns a different dimensionality
-    than configured — a wrong-width vector cannot be stored in the pgvector
-    column, so failing loudly here (with a clear message) beats a cryptic DB
-    error later. The deterministic local fallback for stub mode lives in
-    :mod:`app.llm.stub`.
-    """
+
+def embed(texts: list[str], *, task: str = "document") -> list[list[float]]:
+    """Embed texts; every vector must be EMBEDDING_DIM long or this raises."""
     if not texts:
         return []
+    import litellm  # noqa: PLC0415
 
-    import litellm  # lazy: provider SDK confined to this module
-
-    model = _model(settings.embedding_model, "text-embedding-3-small")
+    model = models.embedding_model(settings)
+    if not model:
+        raise LLMProviderError("EMBEDDING_MODEL is not configured")
     expected = settings.embedding_dim
-
-    try:
-        response = litellm.embedding(
-            model=model,
-            input=texts,
-            timeout=_COMPLETION_TIMEOUT,
-            num_retries=_NUM_RETRIES,
-        )
-    except Exception as exc:  # noqa: BLE001
-        raise LLMProviderError(
-            f"embedding call failed for model '{model}': {type(exc).__name__}"
-        ) from exc
-
-    vectors = [row["embedding"] for row in response["data"]]
+    kwargs = _call_kwargs(model, "embed")
+    kwargs.pop("extra_headers", None)
+    if "gemini-embedding" in model:
+        kwargs["dimensions"] = expected  # sent as outputDimensionality
+    batches = [[t] for t in texts] if _one_input_per_request(model) else [texts]
+    vectors: list[list[float]] = []
+    for batch in batches:
+        try:
+            response = litellm.embedding(input=batch, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            raise LLMProviderError(f"embedding call failed for model '{model}': {type(exc).__name__}") from exc
+        vectors.extend(row["embedding"] for row in response["data"])
+    if len(vectors) != len(texts):
+        raise LLMProviderError(f"embedding model '{model}' returned {len(vectors)} vectors for {len(texts)} texts")
     for vec in vectors:
         if len(vec) != expected:
             raise LLMProviderError(
-                f"embedding model '{model}' returned dim {len(vec)} but "
-                f"EMBEDDING_DIM is {expected}; set EMBEDDING_DIM to match the "
-                "model (and the pgvector column) before enabling real mode"
+                f"embedding model '{model}' returned dim {len(vec)} but EMBEDDING_DIM is {expected}"
             )
     return vectors
