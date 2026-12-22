@@ -163,11 +163,12 @@ async def _extract_credentials(request: Request) -> tuple[LoginRequest, bool]:
             is_form = True
         return LoginRequest(**{k: v for k, v in data.items() if v is not None}), is_form
     except (ValidationError, ValueError, TypeError):
+        # ``from None``: the validation error echoes the submitted credentials.
         raise api_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "invalid_request",
             "email and password are required",
-        )
+        ) from None
 
 
 def _authenticate(db: Session, creds: LoginRequest) -> tuple[User, bool]:

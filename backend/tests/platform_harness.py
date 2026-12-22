@@ -30,6 +30,7 @@ from sqlalchemy.pool import StaticPool
 
 os.environ.setdefault("JOB_QUEUE_MODE", "eager")
 
+from app.core.config import settings as _settings  # noqa: E402
 from app.core.security import get_current_user  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.models import (  # noqa: E402
@@ -43,8 +44,6 @@ from app.db.session import get_db  # noqa: E402
 
 # Settings may have been built before the setdefault above (another module
 # imported app.core.config first); make the eager default stick either way.
-from app.core.config import settings as _settings  # noqa: E402
-
 if not _settings.job_queue_mode:
     _settings.job_queue_mode = "eager"
 

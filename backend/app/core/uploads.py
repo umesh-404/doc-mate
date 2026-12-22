@@ -193,13 +193,13 @@ def scan(data: bytes) -> str:
         return "skipped"
     try:
         result = _scanner().instream(io.BytesIO(data))
-    except Exception:  # noqa: BLE001 - connection, size limit, protocol errors
+    except Exception as exc:  # noqa: BLE001 - connection, size limit, protocol errors
         logger.error("upload scan unavailable")
         raise api_error(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "scan_unavailable",
             "The upload could not be scanned; try again later",
-        )
+        ) from exc
     verdict, _signature = (result.get("stream") if result else None) or ("ERROR", None)
     if verdict == "OK":
         return "clean"

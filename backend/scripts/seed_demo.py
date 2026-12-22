@@ -1077,7 +1077,8 @@ def _seed_patient(session, spec: dict) -> None:
             embeddings = stub.embed(chunks) if chunks else []
             doc_date = max(item_dates) if item_dates else None
             label = _citation_label(document.doc_type, doc_date)
-            for chunk_str, vector in zip(chunks, embeddings):
+            # The stub returns one vector per chunk.
+            for chunk_str, vector in zip(chunks, embeddings, strict=True):
                 session.add(
                     Chunk(
                         patient_id=patient.id,

@@ -72,13 +72,13 @@ def _visit_in_scope(db: Session, scope: PatientScope, visit_id: uuid.UUID) -> Vi
 def _commit_or_conflict(db: Session) -> None:
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
         raise api_error(
             status.HTTP_409_CONFLICT,
             "visit_conflict",
             "The patient already holds an active token in this department today",
-        )
+        ) from exc
 
 
 @router.post(
@@ -256,8 +256,8 @@ async def import_visits(
         raise api_error(413, "file_too_large", "CSV must be under 1 MB")
     try:
         text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise api_error(422, "invalid_encoding", "CSV must be UTF-8")
+    except UnicodeDecodeError as exc:
+        raise api_error(422, "invalid_encoding", "CSV must be UTF-8") from exc
     return _import_rows(db, scope, department_id, text, dry_run)
 
 

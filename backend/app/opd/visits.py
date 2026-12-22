@@ -18,7 +18,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import status
 from sqlalchemy import select
@@ -36,7 +36,7 @@ from app.db.models import (
 from app.opd.counters import next_token_number
 from app.opd.errors import api_error
 
-W, C, I, D, N, X = (
+W, C, IC, D, N, X = (
     VisitStatus.waiting.value,
     VisitStatus.called.value,
     VisitStatus.in_consult.value,
@@ -46,21 +46,21 @@ W, C, I, D, N, X = (
 )
 
 ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
-    W: frozenset({C, I, N, X}),
-    C: frozenset({W, I, N, X}),
-    I: frozenset({D}),
+    W: frozenset({C, IC, N, X}),
+    C: frozenset({W, IC, N, X}),
+    IC: frozenset({D}),
     N: frozenset({W}),
     D: frozenset(),
     X: frozenset(),
 }
 
 #: Statuses that still belong in today's live queue.
-ACTIVE_STATUSES = (W, C, I)
+ACTIVE_STATUSES = (W, C, IC)
 #: Statuses a patient can be "next" from.
 WAITING_STATUSES = (W, C)
 
 #: Transitions only a doctor (or admin) may perform.
-DOCTOR_ONLY = frozenset({I, D})
+DOCTOR_ONLY = frozenset({IC, D})
 
 VISIT_SOURCES = ("walk_in", "scan_share", "import", "appointment")
 
@@ -77,7 +77,7 @@ def facility_today(facility: Facility, at: datetime | None = None) -> date:
     """The OPD day in the facility's own time zone."""
     try:
         tz = ZoneInfo(facility.timezone or "Asia/Kolkata")
-    except Exception:  # pragma: no cover - validated on write
+    except (ZoneInfoNotFoundError, ValueError):  # pragma: no cover - validated on write
         tz = ZoneInfo("Asia/Kolkata")
     return (at or now_utc()).astimezone(tz).date()
 
@@ -184,7 +184,7 @@ def transition(
     at = now_utc()
     if target == C:
         visit.called_at = at
-    elif target == I:
+    elif target == IC:
         visit.consult_started_at = at
         if visit.assigned_doctor_id is None and role == "doctor":
             visit.assigned_doctor_id = actor.id

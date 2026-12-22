@@ -31,6 +31,7 @@ from typing import Any
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.request_context import get_request_context
@@ -372,7 +373,7 @@ def resolve_actor_names(
     try:
         rows = db.execute(select(User).where(User.id.in_(ids))).scalars().all()
         return {u.id: u.full_name for u in rows}
-    except Exception:  # pragma: no cover - name resolution is best-effort
+    except SQLAlchemyError:  # pragma: no cover - name resolution is best-effort
         return {}
 
 

@@ -48,11 +48,11 @@ async def transcribe_audio(
     try:
         # CPU-bound (faster-whisper): off the event loop.
         return await run_in_threadpool(run_transcribe, data, filename=safe_name, lang=lang)
-    except StubNotAllowedError:
+    except StubNotAllowedError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "transcription_unavailable",
                 "message": "Speech-to-text is not available on this server",
             },
-        )
+        ) from exc

@@ -18,13 +18,17 @@ class RequestContext:
     user_agent: str | None = None
 
 
-_current: ContextVar[RequestContext] = ContextVar(
-    "docmate_request_context", default=RequestContext()
+#: What code outside a request sees. The dataclass is frozen, so sharing one
+#: instance is safe; the ContextVar itself defaults to ``None``.
+_EMPTY = RequestContext()
+
+_current: ContextVar[RequestContext | None] = ContextVar(
+    "docmate_request_context", default=None
 )
 
 
 def get_request_context() -> RequestContext:
-    return _current.get()
+    return _current.get() or _EMPTY
 
 
 def set_request_context(ctx: RequestContext):

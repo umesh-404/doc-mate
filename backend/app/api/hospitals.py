@@ -51,8 +51,8 @@ def _validate_timezone(name: str) -> None:
 
     try:
         ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise api_error(422, "invalid_timezone", "Unknown IANA time zone")
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise api_error(422, "invalid_timezone", "Unknown IANA time zone") from exc
 
 
 def _facility_or_404(db: Session, facility_id: uuid.UUID, scope: PatientScope) -> Facility:
@@ -77,9 +77,9 @@ def create_facility(payload: FacilityCreate, db: Annotated[Session, Depends(get_
     db.add(facility)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise api_error(409, "facility_exists", "A facility with this code or HFR id exists")
+        raise api_error(409, "facility_exists", "A facility with this code or HFR id exists") from exc
     db.refresh(facility)
     return facility
 
@@ -126,9 +126,9 @@ def update_facility(
         setattr(facility, key, value)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise api_error(409, "facility_exists", "This HFR id is used by another facility")
+        raise api_error(409, "facility_exists", "This HFR id is used by another facility") from exc
     db.refresh(facility)
     return facility
 
@@ -158,9 +158,9 @@ def create_department(
     db.add(dept)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise api_error(409, "department_exists", "A department with this code exists here")
+        raise api_error(409, "department_exists", "A department with this code exists here") from exc
     db.refresh(dept)
     return dept
 

@@ -4,6 +4,7 @@ same-transaction semantics, hash chain + verify endpoint, append-only trigger
 
 from __future__ import annotations
 
+import itertools
 import uuid
 
 import pytest
@@ -125,7 +126,7 @@ def test_rows_are_chained(db, make_user, audit_start):
     db.commit()
     rows = _rows(db, audit_start)
     assert [r.seq for r in rows] == list(range(audit_start + 1, audit_start + 4))
-    for prev, row in zip(rows, rows[1:]):
+    for prev, row in itertools.pairwise(rows):
         assert row.prev_hash == prev.row_hash
     for row in rows:
         assert row.row_hash == compute_row_hash(row.prev_hash, row)

@@ -693,9 +693,9 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         try:
             requested = int(sys.argv[1])
-        except ValueError:
+        except ValueError as exc:
             raise SystemExit(
                 f"usage: python -m scripts.seed_cohort [size]  "
                 f"(got {sys.argv[1]!r})"
-            )
+            ) from exc
     seed(requested)

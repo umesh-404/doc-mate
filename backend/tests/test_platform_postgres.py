@@ -106,7 +106,7 @@ def test_concurrent_token_allocation_has_no_duplicates_or_gaps(SessionLocal, db,
             visit = create_visit(s, NewVisit(patient=patient, department=department))
             s.commit()
             results.append(visit.token_label)
-        except BaseException as exc:  # pragma: no cover - reported below
+        except Exception as exc:  # noqa: BLE001 - collected and reported by the main thread
             errors.append(exc)
         finally:
             s.close()

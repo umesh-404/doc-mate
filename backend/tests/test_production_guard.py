@@ -124,7 +124,9 @@ def test_llm_service_fails_loudly_instead_of_fabricating(monkeypatch):
     monkeypatch.setattr(settings, "allow_stub", False)
     monkeypatch.setattr(settings, "llm_provider", None)
     assert service.is_stub_mode() is False
-    with pytest.raises(Exception):
+    # Any loud failure is acceptable here; returning synthetic data is not. The
+    # error type belongs to the LLM layer and is deliberately not pinned.
+    with pytest.raises(Exception):  # noqa: B017
         service.extract_document(b"%PDF-1.7", "application/pdf", "prescription")
 
 

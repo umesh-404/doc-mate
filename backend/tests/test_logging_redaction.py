@@ -115,8 +115,8 @@ def test_full_request_cycle_leaks_no_phi(client, make_user, db, captured_logs):
     assert lines, "expected log output"
     for secret in (NAME, "Savitri", PHONE, ABHA, ABHA_DIGITS, FREE_TEXT, EMAIL):
         assert secret not in blob, f"{secret!r} leaked into logs"
-    access = [l for l in lines if l.get("logger") == "docmate.access"]
-    assert access and all(l.get("request_id") for l in access)
-    assert any(l.get("route") == "/patients/{patient_id}" for l in access)
+    access = [entry for entry in lines if entry.get("logger") == "docmate.access"]
+    assert access and all(entry.get("request_id") for entry in access)
+    assert any(entry.get("route") == "/patients/{patient_id}" for entry in access)
     for line in lines:
         assert set(line) <= dm_logging.ALLOWED_KEYS
