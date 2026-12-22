@@ -106,7 +106,7 @@ export async function mockApi(page: Page, role: Role): Promise<MockLog> {
       return json(route, 200, role === "admin" && !url.searchParams.get("user_id") ? fx.assignments : fx.assignments.filter((a) => a.user_id === uid));
     }
     if (/^\/departments\/[^/]+\/queue$/.test(path)) return json(route, 200, fx.queuePage);
-    if (path === "/visits/worklist") return json(route, 200, fx.visits.filter((v) => v.status !== "done"));
+    if (path === "/visits/worklist") return json(route, 200, fx.worklist.filter((v) => v.status !== "done"));
     const vg = /^\/visits\/([^/]+)$/.exec(path);
     if (vg) return json(route, 200, fx.visits.find((v) => v.id === vg[1]) ?? fx.visits[0]);
     const vs = /^\/visits\/([^/]+)\/status$/.exec(path);

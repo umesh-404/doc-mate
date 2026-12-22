@@ -573,7 +573,7 @@ const en = {
     inConsult: "With you now",
     emptyTitle: "Nobody is waiting",
     empty: "Patients appear here when reception issues a token in your department.",
-    patientLoading: "Loading patient",
+    patientUnknown: "Patient record unavailable",
     unassigned: "Any doctor",
   },
   duplicate: {

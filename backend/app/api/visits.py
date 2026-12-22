@@ -17,11 +17,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.scoping import PatientScope, check_patient_access, get_patient_scope
 from app.core.security import require_role
 from app.db.models import (
+    AuditAction,
     Department,
     Facility,
     Patient,
@@ -31,6 +32,7 @@ from app.db.models import (
     Visit,
 )
 from app.db.session import get_db
+from app.governance.audit import audited
 from app.opd.errors import api_error
 from app.opd.queue import department_in_scope, department_today
 from app.opd.visits import (
@@ -50,6 +52,7 @@ from app.schemas.visit import (
     VisitPriority,
     VisitRead,
     VisitTransition,
+    WorklistItem,
 )
 from app.workers.tasks import enqueue_pregeneration
 
@@ -113,18 +116,39 @@ def register_visit(
     return visit
 
 
-@router.get("/visits/worklist", response_model=list[VisitRead], dependencies=[Depends(require_role(UserRole.doctor, "admin"))])
+def _worklist_item(visit: Visit) -> WorklistItem:
+    item = WorklistItem.model_validate(visit)
+    p = visit.patient
+    if p is not None:
+        item.patient_name = p.full_name
+        item.uhid = p.uhid
+        item.age = p.age
+        item.sex = p.sex or p.gender
+    return item
+
+
+@router.get(
+    "/visits/worklist",
+    response_model=list[WorklistItem],
+    dependencies=[
+        Depends(require_role(UserRole.doctor, "admin")),
+        # The rows carry patient names, so each read is audited (no single
+        # patient: the row names the worklist as the resource).
+        audited(AuditAction.list_patients, resource_type="worklist"),
+    ],
+)
 def my_worklist(
     db: Annotated[Session, Depends(get_db)],
     scope: Annotated[PatientScope, Depends(get_patient_scope)],
     day: Annotated[date | None, Query(alias="date")] = None,
     include_unassigned: bool = True,
     include_finished: bool = False,
-) -> list[Visit]:
+) -> list[WorklistItem]:
     """Doctor: my queue for today, in token order.
 
     Visits assigned to me anywhere in my facilities, plus (by default)
-    unassigned visits in departments I am assigned to as a doctor.
+    unassigned visits in departments I am assigned to as a doctor. Each row
+    carries the patient's name, UHID, age and sex.
     """
     me = scope.user
     if not scope.facility_ids:
@@ -145,7 +169,11 @@ def my_worklist(
         who.append(
             (Visit.assigned_doctor_id.is_(None)) & (Visit.department_id.in_(my_departments))
         )
-    stmt = select(Visit).where(Visit.facility_id.in_(scope.facility_ids), or_(*who))
+    stmt = (
+        select(Visit)
+        .options(selectinload(Visit.patient))
+        .where(Visit.facility_id.in_(scope.facility_ids), or_(*who))
+    )
     if day is not None:
         stmt = stmt.where(Visit.visit_date == day)
     else:
@@ -158,7 +186,7 @@ def my_worklist(
     if not include_finished:
         stmt = stmt.where(Visit.status.in_(ACTIVE_STATUSES))
     stmt = stmt.order_by(Visit.visit_date, Visit.token_number, Visit.id)
-    return list(db.execute(stmt).scalars())
+    return [_worklist_item(v) for v in db.execute(stmt).scalars()]
 
 
 @router.get("/visits/{visit_id}", response_model=VisitRead, dependencies=[Depends(require_role(*STAFF))])

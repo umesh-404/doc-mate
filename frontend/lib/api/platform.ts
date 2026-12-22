@@ -201,6 +201,14 @@ export interface Visit {
   cancelled_at: string | null;
 }
 
+/** A worklist row: the visit plus the patient's display fields. */
+export interface WorklistItem extends Visit {
+  patient_name: string | null;
+  uhid: string | null;
+  age: number | null;
+  sex: string | null;
+}
+
 export interface QueueItem {
   visit_id: string;
   patient_id: string;
@@ -267,12 +275,12 @@ export function assignVisit(id: string, doctorId: string | null): Promise<Visit>
   return apiJson<Visit>(`/visits/${enc(id)}/assign`, { method: "POST", body: { doctor_id: doctorId } });
 }
 
-export function getWorklist(params: { date?: string; includeFinished?: boolean } = {}): Promise<Visit[]> {
+export function getWorklist(params: { date?: string; includeFinished?: boolean } = {}): Promise<WorklistItem[]> {
   const q = new URLSearchParams({ include_unassigned: "true" });
   // The API takes an ISO date; omitted means today in the facility's time zone.
   if (params.date && params.date !== "today") q.set("date", params.date);
   if (params.includeFinished) q.set("include_finished", "true");
-  return apiJson<Visit[]>(`/visits/worklist?${q.toString()}`);
+  return apiJson<WorklistItem[]>(`/visits/worklist?${q.toString()}`);
 }
 
 export function getDepartmentQueue(

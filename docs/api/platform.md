@@ -142,7 +142,7 @@ A visit is one patient registration for a department on one day.
 | `POST /visits/{visit_id}/status` | staff (doctor for `in_consult` and `done`) | Change status. Body: `{status, reason?}` (`reason` is stored for cancellations). An illegal move returns 409 `invalid_transition` |
 | `POST /visits/{visit_id}/priority` | staff | Staff override of the suggested order. Body: `{manual_priority: 0-999 or null, reason?}`. Lower values come sooner; `null` clears the override. Waiting or called visits only |
 | `POST /visits/{visit_id}/assign` | staff | Assign a doctor. Body: `{doctor_id or null}`. The doctor must hold an active assignment at the visit's facility (422 `invalid_doctor`); the same rule applies to `assigned_doctor_id` on `POST /visits` |
-| `GET /visits/worklist?date=&include_unassigned=true&include_finished=false` | doctor, admin | My queue: visits assigned to me, plus unassigned visits in departments where I am assigned as a doctor. Default is today, in token order |
+| `GET /visits/worklist?date=&include_unassigned=true&include_finished=false` | doctor, admin | My queue: visits assigned to me, plus unassigned visits in departments where I am assigned as a doctor. Default is today, in token order. Each row is a visit plus the patient's `patient_name`, `uhid`, `age` and `sex`. Audited as `list_patients` with `resource_type=worklist` |
 | `POST /departments/{department_id}/visits/import?dry_run=false` | reception, admin | CSV token import (multipart field `file`) |
 
 **`POST /visits` body**

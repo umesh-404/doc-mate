@@ -577,7 +577,7 @@ const messages: Messages = {
     inConsult: "अभी आपके पास",
     emptyTitle: "कोई प्रतीक्षा में नहीं",
     empty: "रिसेप्शन आपके विभाग में टोकन देगा तो मरीज़ यहाँ दिखेंगे।",
-    patientLoading: "मरीज़ लोड हो रहा है",
+    patientUnknown: "मरीज़ का रिकॉर्ड उपलब्ध नहीं",
     unassigned: "कोई भी डॉक्टर",
   },
   duplicate: {

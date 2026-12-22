@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import io
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
 from app.db.models import Encounter, Patient, Visit
-from app.opd.visits import ALLOWED_TRANSITIONS
+from app.opd.visits import ALLOWED_TRANSITIONS, facility_today
 from tests.platform_harness import (  # noqa: F401 - fixtures
     SessionLocal,
     actor,
@@ -216,6 +217,48 @@ def test_doctor_worklist(client, db, opd, actor):
     assert ids == [v_mine["id"]]
     actor.user = opd["rec"]
     assert client.get("/visits/worklist").status_code == 403
+
+
+def test_worklist_carries_patient_display_fields_and_is_audited(client, db, opd, actor):
+    from sqlalchemy import select
+
+    from app.db.models import AuditLog
+
+    p = opd["patients"]
+    patient = db.get(Patient, uuid.UUID(p[0]["id"]))
+    patient.sex = "F"
+    db.commit()
+    v = _register(client, p[0], opd["med"]).json()
+    # Another facility's visit never appears, even assigned to me.
+    other = make_facility(db, code="OTH")
+    other_dept = make_department(db, other, "GEN", "General")
+    stranger = Patient(full_name="Outside Person", facility_id=other.id, uhid="OTH-1")
+    db.add(stranger)
+    db.flush()
+    db.add(
+        Visit(
+            patient_id=stranger.id, facility_id=other.id, department_id=other_dept.id,
+            visit_date=facility_today(other),
+            token_number=1, token_label="GEN-001", status="waiting", source="walk_in",
+            assigned_doctor_id=opd["doc"].id, checked_in_at=datetime.now(UTC),
+        )
+    )
+    db.commit()
+
+    actor.user = opd["doc"]
+    rows = client.get("/visits/worklist").json()
+    assert [r["id"] for r in rows] == [v["id"]]
+    row = rows[0]
+    assert row["patient_name"] == "Asha"
+    assert row["uhid"] == patient.uhid and row["uhid"]
+    assert row["age"] == 40
+    assert row["sex"] == "F"
+    assert "Outside Person" not in str(rows)
+
+    audit = db.execute(
+        select(AuditLog).where(AuditLog.resource_type == "worklist")
+    ).scalars().all()
+    assert audit and audit[-1].actor_user_id == opd["doc"].id
 
 
 def test_csv_import(client, db, opd):

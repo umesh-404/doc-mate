@@ -48,6 +48,16 @@ class VisitRead(BaseModel):
     cancelled_at: datetime | None = None
 
 
+class WorklistItem(VisitRead):
+    """A worklist row: the visit plus the patient's display fields, so the
+    doctor's screen needs no second lookup per row."""
+
+    patient_name: str | None = None
+    uhid: str | None = None
+    age: int | None = None
+    sex: str | None = None
+
+
 class VisitTransition(BaseModel):
     status: VisitStatusLiteral
     reason: str | None = Field(default=None, max_length=255)

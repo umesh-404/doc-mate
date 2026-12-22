@@ -127,6 +127,12 @@ export const visits = [
   { ...visitBase, id: "v-4", patient_id: patients[3]!.id, token_number: 11, token_label: "GM-011", status: "done", complaint: "Fever three days", checked_in_at: "2026-12-22T03:31:00Z", completed_at: "2026-12-22T04:10:00Z" },
 ];
 
+/** `GET /visits/worklist` rows: the visit plus the patient's display fields. */
+export const worklist = visits.map((v) => {
+  const p = patients.find((x) => x.id === v.patient_id)!;
+  return { ...v, patient_name: p.full_name, uhid: `GDH-2026-0000${v.token_number}`, age: p.age, sex: p.sex };
+});
+
 export const queuePage = {
   department_id: "dep-gen",
   date: "2026-12-22",

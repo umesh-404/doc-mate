@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { useQueries } from "@tanstack/react-query";
 import { ChevronDown, FileUp, Megaphone, Play, Plus, Square, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,7 +17,6 @@ import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api/client";
 import {
   canTransition,
-  getDepartmentQueue,
   VISIT_STATUSES,
   type QueueItem,
   type Visit,
@@ -26,7 +24,7 @@ import {
 } from "@/lib/api/platform";
 import { formatDate, formatRelative, formatTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import { qk, useDepartmentQueue, useVisitStatus, useWorklist } from "@/lib/queries";
+import { useDepartmentQueue, useVisitStatus, useWorklist } from "@/lib/queries";
 import { moveFocus, useShortcuts } from "@/lib/shortcuts";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -360,8 +358,7 @@ export function ReceptionQueue() {
 
 /**
  * `GET /visits/worklist` lists my visits plus unassigned ones in my
- * departments, but carries no patient names; those come from the
- * department queues (one call per department, not per patient).
+ * departments. Each row carries the patient's name, UHID, age and sex.
  */
 export function DoctorWorklist() {
   const { m, t, tag } = useI18n();
@@ -369,16 +366,6 @@ export function DoctorWorklist() {
   const { user } = useSession();
   const worklist = useWorklist(TODAY);
   const visits = useMemo(() => worklist.data ?? [], [worklist.data]);
-  const departments = useMemo(() => Array.from(new Set(visits.map((v) => v.department_id))), [visits]);
-  const queues = useQueries({
-    queries: departments.map((id) => ({
-      queryKey: qk.queue(id, TODAY),
-      queryFn: () => getDepartmentQueue(id),
-      refetchInterval: 15_000,
-    })),
-  });
-  const people = new Map<string, QueueItem>();
-  for (const q of queues) for (const it of q.data?.items ?? []) people.set(it.visit_id, it);
   const [filter, setFilter] = useState<VisitStatus | "all">("all");
   const counts = useCounts(visits);
   const ref = useRef<HTMLDivElement>(null);
@@ -417,7 +404,7 @@ export function DoctorWorklist() {
         <div className="flex flex-wrap items-center gap-3 rounded-card border border-primary/30 bg-primary-wash px-4 py-3">
           <span className="text-label text-ink-2">{m.worklist.inConsult}</span>
           <TokenLabel label={inConsult.token_label} />
-          <span className="font-medium">{people.get(inConsult.id)?.patient_name ?? ""}</span>
+          <span className="font-medium">{inConsult.patient_name ?? ""}</span>
           <span className="ml-auto flex gap-2">
             <ButtonLink href={`/doctor/patients/${inConsult.patient_id}?visit=${inConsult.id}`} size="sm" variant="primary">
               {m.queue.openSnapshot}
@@ -448,7 +435,6 @@ export function DoctorWorklist() {
                 </THead>
                 <TBody>
                   {shown.map((v) => {
-                    const person = people.get(v.id);
                     return (
                       <TR key={v.id} className={cn(v.status === "done" || v.status === "cancelled" ? "text-ink-3" : undefined)}>
                         <TD className="whitespace-nowrap">
@@ -456,11 +442,9 @@ export function DoctorWorklist() {
                         </TD>
                         <TD className="min-w-[12rem]">
                           <Link href={`/doctor/patients/${v.patient_id}?visit=${v.id}`} data-nav-item className="font-medium underline-offset-2 hover:underline">
-                            {person?.patient_name ?? m.worklist.patientLoading}
+                            {v.patient_name ?? m.worklist.patientUnknown}
                           </Link>
-                          {person ? (
-                            <span className="block font-mono text-micro text-ink-3">{[person.uhid, ageSex(person, m, t)].filter(Boolean).join(" · ")}</span>
-                          ) : null}
+                          <span className="block font-mono text-micro text-ink-3">{[v.uhid, ageSex(v, m, t)].filter(Boolean).join(" · ")}</span>
                         </TD>
                         <TD className="tabular whitespace-nowrap text-ink-2 max-sm:hidden">
                           {formatTime(v.checked_in_at, tag)}
