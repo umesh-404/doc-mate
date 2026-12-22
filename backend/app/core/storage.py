@@ -103,3 +103,20 @@ def open_object(key: str) -> ObjectStream:
         raise
     length = response.get("ContentLength")
     return ObjectStream(body=response["Body"], content_length=int(length) if length is not None else None)
+
+
+def delete_object(key: str) -> None:
+    """Delete ``key`` from the bucket. A key that is already gone is fine.
+
+    S3 ``DeleteObject`` succeeds for a missing key; MinIO and R2 behave the
+    same. On a versioned bucket this only adds a delete marker: retention
+    purges need the bucket unversioned, or a lifecycle rule that expires
+    non-current versions (docs/COMPLIANCE.md).
+    """
+    try:
+        get_s3_client().delete_object(Bucket=settings.s3_bucket, Key=key)
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        if code in _MISSING_CODES:
+            return
+        raise

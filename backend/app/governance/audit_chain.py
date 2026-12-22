@@ -76,21 +76,40 @@ def compute_row_hash(prev_hash: str | None, row: Any) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def verify_rows(rows: Iterable[Any]) -> dict[str, Any]:
-    """Walk rows in ``seq`` order and report the first break, if any."""
+def _get(row: Any, key: str) -> Any:
+    return row[key] if isinstance(row, dict) else getattr(row, key, None)
+
+
+def verify_rows(rows: Iterable[Any], checkpoints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Walk rows in ``seq`` order and report the first break, if any.
+
+    ``checkpoints`` (``audit_checkpoints`` rows) bridge ranges that retention
+    purged: a gap from the expected ``seq`` is accepted only when a run of
+    checkpoints starts exactly there, its ``anchor_before`` equals the hash
+    the chain had reached, and its ``anchor_after`` is what the next live row
+    carries as ``prev_hash``. Hashing is unchanged (algorithm v1).
+    """
+    by_from = {int(_get(cp, "from_seq")): cp for cp in (checkpoints or ())}
     expected_prev = GENESIS_HASH
-    expected_seq: int | None = None
+    expected_seq = 1
     checked = 0
+    bridged = 0
     for row in rows:
-        seq = row.seq if not isinstance(row, dict) else row["seq"]
-        prev = row.prev_hash if not isinstance(row, dict) else row["prev_hash"]
-        stored = row.row_hash if not isinstance(row, dict) else row["row_hash"]
+        seq = _get(row, "seq")
+        prev = _get(row, "prev_hash")
+        stored = _get(row, "row_hash")
         if seq is None:
             return _broken(checked, None, "unchained_row")
-        if expected_seq is None:
-            expected_seq = seq
-            if seq != 1:
-                return _broken(checked, seq, "chain_does_not_start_at_1")
+        while seq > expected_seq:
+            cp = by_from.get(expected_seq)
+            if cp is None:
+                problem = "chain_does_not_start_at_1" if checked == 0 and not bridged else "sequence_gap"
+                return _broken(checked, seq, problem)
+            if _get(cp, "anchor_before") != expected_prev:
+                return _broken(checked, seq, "checkpoint_anchor_mismatch")
+            expected_prev = _get(cp, "anchor_after")
+            expected_seq = int(_get(cp, "through_seq")) + 1
+            bridged += 1
         if seq != expected_seq:
             return _broken(checked, seq, "sequence_gap")
         if prev != expected_prev:
@@ -100,8 +119,40 @@ def verify_rows(rows: Iterable[Any]) -> dict[str, Any]:
         checked += 1
         expected_prev = stored
         expected_seq = seq + 1
-    return {"ok": True, "checked": checked, "first_bad_seq": None, "problem": None, "head_hash": expected_prev}
+    return {
+        "ok": True,
+        "checked": checked,
+        "first_bad_seq": None,
+        "problem": None,
+        "head_hash": expected_prev,
+        "checkpoints_bridged": bridged,
+    }
+
+
+def checkpoint_hash(prev_checkpoint_hash: str, cp: Any) -> str:
+    """Chain hash over a checkpoint's fields (tamper evidence for the table)."""
+    payload = {
+        k: _norm(_get(cp, k))
+        for k in ("from_seq", "through_seq", "anchor_before", "anchor_after", "row_count", "digest")
+    }
+    data = f"{prev_checkpoint_hash}|{json.dumps(payload, sort_keys=True, separators=(',', ':'))}"
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def range_digest(row_hashes: Iterable[str]) -> str:
+    """sha256 over the purged rows' ``row_hash`` values, joined by newlines."""
+    h = hashlib.sha256()
+    for value in row_hashes:
+        h.update((value or "").encode("ascii") + b"\n")
+    return h.hexdigest()
 
 
 def _broken(checked: int, seq: int | None, problem: str) -> dict[str, Any]:
-    return {"ok": False, "checked": checked, "first_bad_seq": seq, "problem": problem, "head_hash": None}
+    return {
+        "ok": False,
+        "checked": checked,
+        "first_bad_seq": seq,
+        "problem": problem,
+        "head_hash": None,
+        "checkpoints_bridged": 0,
+    }

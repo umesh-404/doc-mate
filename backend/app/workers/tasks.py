@@ -6,7 +6,7 @@ Queues
 ``embed``        chunking + embeddings for a document (``embed_document``), and
                  the re-embed job after an embedding model or width change
 ``llm``          patient summaries and queue pre-generation
-``maintenance``  the periodic stuck-job reaper
+``maintenance``  the periodic stuck-job reaper and the daily retention purge
 
 Guarantees
 ----------
@@ -56,6 +56,7 @@ SUMMARY_TASK = "docmate.generate_summary"
 PREGEN_TASK = "docmate.pregenerate_department"
 REAPER_TASK = "docmate.reap_stuck_jobs"
 REEMBED_TASK = "docmate.reembed_chunks"
+RETENTION_TASK = "docmate.retention_purge"
 REEMBED_BATCH = 64
 
 
@@ -351,6 +352,31 @@ def reap_documents(live_locks: set[str] | None = None) -> tuple[int, int]:
         return requeued, dead
     finally:
         db.close()
+
+
+def run_retention_pass(*, dry_run: bool = False) -> dict:
+    """Retention purge (app.governance.retention): expired restricted records
+    with their files, and audit rows past retention behind checkpoints."""
+    from app.governance.retention import run_retention
+
+    db = _new_session()
+    try:
+        report = run_retention(db, dry_run=dry_run)
+        logger.info(
+            "retention patients_purged=%d files=%d audit_rows=%d failed=%d",
+            report["patients_purged"], report["files_deleted"],
+            report["audit_rows_purged"], report["patients_failed"],
+        )
+        return report
+    finally:
+        db.close()
+
+
+# Daily at 02:17 (worker time zone; UTC in the containers), off-peak for OPDs.
+@queue_app.periodic(cron="17 2 * * *", periodic_id="retention")
+@queue_app.task(name=RETENTION_TASK, queue="maintenance", queueing_lock="retention")
+def retention_purge_task(timestamp: int) -> dict:
+    return run_retention_pass()
 
 
 # ---------------------------------------------------------------------------

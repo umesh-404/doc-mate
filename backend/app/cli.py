@@ -134,6 +134,13 @@ def reembed(all_chunks: bool, inline: bool) -> int:
     return 0
 
 
+def retention(dry_run: bool) -> int:
+    from app.workers import tasks
+
+    print(json.dumps(tasks.run_retention_pass(dry_run=dry_run), default=str))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -144,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     re = sub.add_parser("reembed", help="re-embed chunks with empty (or, with --all, every) embedding")
     re.add_argument("--all", action="store_true", dest="all_chunks")
     re.add_argument("--inline", action="store_true", help="run now instead of queueing")
+    rt = sub.add_parser("retention", help="run the retention purge now (see docs/COMPLIANCE.md)")
+    rt.add_argument("--dry-run", action="store_true", help="report what would be purged")
     args = parser.parse_args(argv)
     if args.command == "create-admin":
         return create_admin(args.email, args.name)
@@ -151,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
         return verify_audit()
     if args.command == "reembed":
         return reembed(args.all_chunks, args.inline)
+    if args.command == "retention":
+        return retention(args.dry_run)
     return 2
 
 

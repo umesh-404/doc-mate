@@ -81,7 +81,11 @@ SECURITY_REASONS: tuple[str, ...] = (
 
 #: Keys allowed in ``AuditLog.details``; values must be short codes or numbers.
 DETAIL_KEYS: frozenset[str] = frozenset(
-    {"old_role", "new_role", "role", "scope", "mode", "count", "kind", "status"}
+    {
+        "old_role", "new_role", "role", "scope", "mode", "count", "kind", "status",
+        # data rights / retention (0008)
+        "from_seq", "through_seq", "record_class", "channel",
+    }
 )
 
 
@@ -417,7 +421,10 @@ def verify_chain(db: Session, *, batch_size: int = 1000) -> dict[str, Any]:
             yield from batch
             last = batch[-1].seq
 
-    result = verify_rows(_rows())
+    from app.db.compliance_models import AuditCheckpoint
+
+    checkpoints = list(db.execute(select(AuditCheckpoint)).scalars())
+    result = verify_rows(_rows(), checkpoints)
     unchained = db.execute(
         select(func.count()).select_from(AuditLog).where(AuditLog.seq.is_(None))
     ).scalar_one()
