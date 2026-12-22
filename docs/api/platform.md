@@ -3,7 +3,9 @@
 This covers the hospital model (facilities, departments, staff assignments),
 patient identity (UHID and the duplicate check), OPD visits and the department
 token queue, document-processing jobs, and clinical-item review. Auth and admin
-endpoints are documented in `auth-admin.md`.
+endpoints are documented in `auth-admin.md`. Document files, observations,
+patient search, summary feedback and the public waiting-room display are in
+`clinical.md`.
 
 ## Conventions
 
@@ -15,9 +17,10 @@ endpoints are documented in `auth-admin.md`.
   - `GET /patients`, `GET /patients/{id}`
   - `/summary`, `/summary/translated`, `/summary/plain`
   - `/triage`, `/interactions`
-  - `/consent`, `/audit`, `/consult`, `GET /consult/{note_id}`
+  - `/consent`, `/audit`, `/consult` (GET and POST), `GET /consult/{note_id}`, `POST /consult/{note_id}/verify`
   - `/fhir`, `/codes`, `/summary/evaluation`, `POST /search`
-  - `GET /documents?patient_id=`, `GET /documents/{id}`
+  - `GET /documents?patient_id=`, `GET /documents/{id}`, `GET /documents/{id}/file`
+  - `/observations`, `POST /summaries/{id}/feedback` (see `clinical.md`)
   - `POST /patients/{id}/summary`, `POST /documents`, `POST /documents/{id}/verify`
 - **Dates.** "Today" is the facility's local date. It uses `facilities.timezone`, which defaults to `Asia/Kolkata`.
 
@@ -206,7 +209,7 @@ The response looks like this:
 
 ### `GET /departments/{department_id}/queue/display` (staff)
 
-This is for a waiting-room or counter display. It returns token labels only, with no names and no triage information:
+This is for a counter display used by signed-in staff. It returns token labels only, with no names and no triage information. An unattended waiting-room screen uses a display token and the public `GET /display/{token}` instead (see `clinical.md`):
 
 ```json
 { "department_id": "...", "department_name": "General Medicine", "date": "2026-12-22",
@@ -297,7 +300,7 @@ Each extracted item now carries these fields:
 - Migrate with `alembic upgrade head`. Migration `0005` merges the Procrastinate schema branch (`procrastinate.contrib.alembic:versions`, listed in `alembic.ini`).
 - In development, `python -m scripts.seed_facility` creates a demo facility and department, assigns every user to it, and attaches patients that have no facility.
 
-**Environment variables**
+**Environment variables** (fields of `app.core.config.Settings`, also listed in `backend/.env.example`)
 
 | Variable | Default | Meaning |
 |---|---|---|
