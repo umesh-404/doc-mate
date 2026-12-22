@@ -468,3 +468,59 @@ def test_display_token_never_reaches_the_app_log(client, db, users):
     logged = stream.getvalue()
     assert "/display/{token}" in logged  # the access line was captured
     assert token not in logged
+
+
+# ---------------------------------------------------------------------------
+# SR-15: POST /documents accepted any encounter_id
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def stored_objects(monkeypatch):
+    from app.api import documents
+
+    writes: list[str] = []
+    monkeypatch.setattr(documents, "put_object", lambda key, data, mime: writes.append(key))
+    monkeypatch.setattr(documents, "enqueue_ingestion", lambda bg, doc_id: None)
+    return writes
+
+
+def _encounter(db, patient):
+    from app.db.models import Encounter
+
+    enc = Encounter(patient_id=patient.id, facility_id=patient.facility_id, reason="OPD")
+    db.add(enc)
+    db.commit()
+    db.refresh(enc)
+    return enc
+
+
+def _upload_to(client, user, patient, encounter_id):
+    return client.post(
+        "/documents",
+        data={"patient_id": str(patient.id), "doc_type": "lab_report", "encounter_id": str(encounter_id)},
+        files={"file": ("r.txt", b"Hb 12.1 g/dL", "text/plain")},
+        headers=bearer_for(user),
+    )
+
+
+def test_sr15_upload_refuses_another_patients_encounter(
+    client, db, users, patient, other_patient, stored_objects
+):
+    neighbour = Patient(full_name="Same Hospital Neighbour", phone="9876500002")
+    db.add(neighbour)
+    db.commit()
+    foreign = _encounter(db, other_patient)  # another hospital's patient
+    local = _encounter(db, neighbour)  # same hospital, different patient
+    for encounter_id in (foreign.id, local.id, uuid.uuid4()):
+        resp = _upload_to(client, users["reception"], patient, encounter_id)
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["detail"]["code"] == "invalid_encounter"
+    assert stored_objects == []  # refused before anything reached storage
+    assert db.execute(select(Document).where(Document.patient_id == patient.id)).first() is None
+
+
+def test_sr15_upload_accepts_the_patients_own_encounter(client, db, users, patient, stored_objects):
+    own = _encounter(db, patient)
+    resp = _upload_to(client, users["reception"], patient, own.id)
+    assert resp.status_code == 201, resp.text
+    doc = db.get(Document, uuid.UUID(resp.json()["id"]))
+    assert doc.encounter_id == own.id

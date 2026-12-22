@@ -31,6 +31,7 @@ from starlette.background import BackgroundTask
 
 from app.api._consent import consent_gate
 from app.core import uploads
+from app.core.errors import api_error
 from app.core.scoping import (  # platform: facility scope
     check_patient_access,
     load_scope,
@@ -46,6 +47,7 @@ from app.db.models import (
     Document,
     DocumentStatus,
     DocumentType,
+    Encounter,
     Patient,
     User,
 )
@@ -108,6 +110,18 @@ def _store_document(
             status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
         )
     check_patient_access(db, load_scope(db, user), patient_id)  # facility scope
+    if encounter_id is not None:
+        # The encounter must be this patient's. Without the check a document
+        # could be filed under another patient's (or another hospital's)
+        # encounter, which the FHIR export then references, and an unknown id
+        # failed on the foreign key only after the object was stored.
+        encounter = db.get(Encounter, encounter_id)
+        if encounter is None or encounter.patient_id != patient_id:
+            raise api_error(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "invalid_encounter",
+                "encounter_id is not an encounter of this patient",
+            )
     key = build_storage_key(str(patient_id), filename)
     try:
         put_object(key, data, mime)
