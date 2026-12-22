@@ -1,347 +1,244 @@
-/**
- * TanStack Query hooks for the Doc-mate backend.
- *
- * Central place for cache keys, polling intervals and invalidation so the
- * reception upload/verify flow and the doctor snapshot stay in sync with the
- * server. Polling is used where the backend processes work asynchronously
- * (ingestion status, summary generation).
- */
-
 "use client";
 
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from "@tanstack/react-query";
-import { ApiError, api, type SummaryLang } from "./api";
-import {
-  enqueueCreatePatient,
-  enqueueUploadDocument,
-  enqueueVerifyDocument,
-  requestBackgroundSync,
-} from "./offline/outbox";
-import {
-  IN_FLIGHT_STATUSES,
-  type ClinicalItem,
-  type DocumentDetail,
-  type DocumentSummary,
-  type InteractionReport,
-  type ItemCodes,
-  type NewPatient,
-  type Patient,
-  type PlainSummary,
-  type Summary,
-} from "./types";
-
-const POLL_MS = 2000;
-
-/* ------------------------------------------------------------------ */
-/* Offline write handling                                              */
-/* ------------------------------------------------------------------ */
-
 /**
- * Result shape shared by every write that can be queued. `queued: true` means
- * the write is safely on this device but the server has NOT seen it — the UI
- * must say so rather than showing success (PROJECT.md §4 rule 5).
+ * TanStack Query hooks over lib/api/*. Query keys hold ids and literals only
+ * (never names or clinical values), because they are stored in clear as the
+ * offline cache's index.
  */
-export type WriteResult<T> =
-  | { queued: false; data: T }
-  | { queued: true; id: string; label?: string };
 
-/** True when the failure means "could not reach the server", not "refused". */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import * as admin from "@/lib/api/admin";
+import { ApiError } from "@/lib/api/client";
+import * as docs from "@/lib/api/documents";
+import * as patients from "@/lib/api/patients";
+import * as platform from "@/lib/api/platform";
+import * as summary from "@/lib/api/summary";
+import type {
+  ClinicalItem,
+  DocumentDetail,
+  DocumentRead,
+  DocumentType,
+  NewPatient,
+  Patient,
+} from "@/lib/api/types";
+import { IN_FLIGHT_STATUSES } from "@/lib/api/types";
+import { enqueueCreatePatient, enqueueUpload, enqueueVerify } from "@/lib/offline/outbox";
+
+export const qk = {
+  patients: (page: number) => ["patients", page] as const,
+  patient: (id: string) => ["patient", id] as const,
+  documents: (patientId: string) => ["documents", patientId] as const,
+  document: (id: string) => ["document", id] as const,
+  observations: (patientId: string) => ["observations", patientId] as const,
+  summary: (patientId: string) => ["summary", patientId] as const,
+  translated: (patientId: string, lang: string) => ["summary", patientId, "translated", lang] as const,
+  plain: (patientId: string, lang: string) => ["summary", patientId, "plain", lang] as const,
+  interactions: (patientId: string) => ["interactions", patientId] as const,
+  queue: (date: string, mine: boolean) => ["queue", date, mine] as const,
+  audit: ["audit"] as const,
+  users: ["users"] as const,
+};
+
+/** A write the server has not seen yet is never shown as saved. */
+export type WriteResult<T> = { queued: false; data: T } | { queued: true };
+
 function isOfflineFailure(err: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  // ApiError(0) is what lib/api.ts raises when fetch itself threw.
-  return err instanceof ApiError && err.status === 0;
+  return err instanceof ApiError && err.isNetwork;
 }
 
-/**
- * Try the write; on a connectivity failure hand it to the outbox instead of
- * losing it. A refusal from the server (4xx/5xx) is a real error and is
- * re-thrown so the form can show it.
- */
 async function writeOrQueue<T>(
   send: () => Promise<T>,
-  queue: () => Promise<{ id: string; label?: string }>,
+  queue: () => Promise<unknown>,
 ): Promise<WriteResult<T>> {
   try {
     return { queued: false, data: await send() };
   } catch (err) {
     if (!isOfflineFailure(err)) throw err;
-    const record = await queue();
-    void requestBackgroundSync();
-    return { queued: true, id: record.id, label: record.label };
+    await queue();
+    return { queued: true };
   }
 }
 
-export const qk = {
-  patients: ["patients"] as const,
-  patient: (id: string) => ["patient", id] as const,
-  documents: (patientId: string) => ["documents", patientId] as const,
-  document: (id: string) => ["document", id] as const,
-  summary: (patientId: string) => ["summary", patientId] as const,
-  summaryTranslated: (patientId: string, lang: string) =>
-    ["summary", patientId, "translated", lang] as const,
-  summaryPlain: (patientId: string, lang: string) =>
-    ["summary", patientId, "plain", lang] as const,
-  interactions: (patientId: string) => ["interactions", patientId] as const,
-  codes: (patientId: string) => ["codes", patientId] as const,
-};
+/* ---- patients ---- */
 
-/* ---- Patients ---- */
-
-export function usePatients(): UseQueryResult<Patient[], ApiError> {
-  return useQuery({ queryKey: qk.patients, queryFn: api.listPatients });
+export function usePatients(page: number) {
+  return useQuery({
+    queryKey: qk.patients(page),
+    queryFn: () => patients.listPatients(page),
+    placeholderData: (prev) => prev,
+  });
 }
 
-export function usePatient(id: string): UseQueryResult<Patient, ApiError> {
+export function usePatient(id: string) {
+  return useQuery({ queryKey: qk.patient(id), queryFn: () => patients.getPatient(id), enabled: !!id });
+}
+
+export function useCreatePatient() {
+  const qc = useQueryClient();
+  return useMutation<WriteResult<Patient> & { localPatientId?: string }, ApiError, NewPatient>({
+    mutationFn: async (body) => {
+      let localPatientId: string | undefined;
+      const result = await writeOrQueue(
+        () => patients.createPatient(body),
+        async () => {
+          localPatientId = (await enqueueCreatePatient(body)).localPatientId;
+        },
+      );
+      return { ...result, localPatientId };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["patients"] }),
+  });
+}
+
+/* ---- documents ---- */
+
+export function useDocuments(patientId: string) {
   return useQuery({
-    queryKey: qk.patient(id),
-    queryFn: () => api.getPatient(id),
+    queryKey: qk.documents(patientId),
+    queryFn: () => docs.listDocuments(patientId),
+    enabled: !!patientId,
+    // Poll only while something is being read, with a gentle interval.
+    refetchInterval: (q) =>
+      (q.state.data as DocumentRead[] | undefined)?.some((d) => IN_FLIGHT_STATUSES.includes(d.status))
+        ? 5000
+        : false,
+  });
+}
+
+export function useDocument(id: string | null) {
+  return useQuery({
+    queryKey: qk.document(id ?? ""),
+    queryFn: () => docs.getDocument(id as string),
     enabled: !!id,
   });
 }
 
 /**
- * Create a patient. Offline, the registration is queued instead of failing —
- * the front desk keeps working through an outage — and the caller is told
- * `queued: true` so it can label the record honestly.
+ * All clinical items for a patient, gathered from each readable document.
+ * PENDING BACKEND: a single `GET /patients/{id}/observations` would replace
+ * this fan-out; until then it is bounded to the 30 most recent documents.
  */
-export function useCreatePatient() {
-  const qc = useQueryClient();
-  return useMutation<WriteResult<Patient>, ApiError, NewPatient>({
-    mutationFn: (body) =>
-      writeOrQueue(
-        () => api.createPatient(body),
-        () => enqueueCreatePatient(body),
-      ),
-    onSuccess: (result) => {
-      if (result.queued) return; // nothing on the server to invalidate yet
-      qc.invalidateQueries({ queryKey: qk.patients });
-      qc.setQueryData(qk.patient(result.data.id), result.data);
-    },
-  });
-}
-
-/* ---- Documents ---- */
-
-/**
- * List a patient's documents, polling every 2s while any document is still
- * in-flight (uploaded/processing) so status badges update live.
- */
-export function useDocuments(
-  patientId: string,
-): UseQueryResult<DocumentSummary[], ApiError> {
+export function usePatientItems(patientId: string, documents: DocumentRead[] | undefined) {
+  const readable = (documents ?? [])
+    .filter((d) => d.status === "extracted" || d.status === "verified")
+    .slice(0, 30);
   return useQuery({
-    queryKey: qk.documents(patientId),
-    queryFn: () => api.listDocuments(patientId),
-    enabled: !!patientId,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (!data) return false;
-      const anyInFlight = data.some((d) =>
-        IN_FLIGHT_STATUSES.includes(d.status),
-      );
-      return anyInFlight ? POLL_MS : false;
+    queryKey: [...qk.observations(patientId), readable.map((d) => `${d.id}:${d.status}`).join(",")],
+    queryFn: async () => {
+      const details = await Promise.all(readable.map((d) => docs.getDocument(d.id)));
+      return details.flatMap((d) => d.items) as ClinicalItem[];
     },
+    enabled: !!patientId && documents !== undefined,
   });
 }
 
-/**
- * Detail for a single document (its extracted ClinicalItems). Polls while the
- * document has not finished extracting so the verify list fills in live.
- */
-export function useDocument(
-  id: string,
-  enabled = true,
-): UseQueryResult<DocumentDetail, ApiError> {
-  return useQuery({
-    queryKey: qk.document(id),
-    queryFn: () => api.getDocument(id),
-    enabled: enabled && !!id,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (!data) return POLL_MS;
-      return IN_FLIGHT_STATUSES.includes(data.status) ? POLL_MS : false;
-    },
-  });
-}
-
-/**
- * Upload a document. Offline, the file itself is kept in IndexedDB and replayed
- * later, so a photographed prescription captured during an outage is not lost.
- */
 export function useUploadDocument(patientId: string) {
   const qc = useQueryClient();
-  return useMutation<
-    WriteResult<DocumentSummary>,
-    ApiError,
-    { file: File; docType?: string }
-  >({
-    mutationFn: (input) =>
+  return useMutation<WriteResult<DocumentRead>, ApiError, { file: File; docType: DocumentType }>({
+    mutationFn: ({ file, docType }) =>
       writeOrQueue(
-        () =>
-          api.uploadDocument({
-            patientId,
-            file: input.file,
-            docType: input.docType,
-          }),
-        () => enqueueUploadDocument({ patientId, ...input }),
+        () => docs.uploadDocument({ patientId, file, filename: file.name, docType }),
+        () => enqueueUpload({ patientId, file, filename: file.name, docType }),
       ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.documents(patientId) }),
+  });
+}
+
+export function useVerifyItems(document: DocumentDetail | undefined, label: string) {
+  const qc = useQueryClient();
+  return useMutation<WriteResult<DocumentDetail>, ApiError, string[]>({
+    mutationFn: (itemIds) => {
+      if (!document) throw new ApiError(0, "no_document", "no document");
+      return writeOrQueue(
+        () => docs.verifyItems(document.id, itemIds),
+        () => enqueueVerify({ documentId: document.id, itemIds, label }),
+      );
+    },
     onSuccess: (result) => {
-      if (result.queued) return;
-      qc.invalidateQueries({ queryKey: qk.documents(patientId) });
+      if (!document) return;
+      if (!result.queued) qc.setQueryData(qk.document(document.id), result.data);
+      void qc.invalidateQueries({ queryKey: qk.documents(document.patient_id) });
+      void qc.invalidateQueries({ queryKey: qk.observations(document.patient_id) });
     },
   });
 }
 
-export function useVerifyDocument(patientId: string) {
+export function useCorrectItem(documentId: string) {
   const qc = useQueryClient();
   return useMutation<
-    WriteResult<DocumentDetail>,
+    ClinicalItem,
     ApiError,
-    { documentId: string; itemIds?: ClinicalItem["id"][]; label?: string }
+    { itemId: string; body: Partial<Pick<ClinicalItem, "label" | "value" | "unit" | "date">> }
   >({
-    mutationFn: (input) =>
-      writeOrQueue(
-        () => api.verifyDocument(input.documentId, input.itemIds),
-        () => enqueueVerifyDocument(input),
-      ),
-    onSuccess: (result) => {
-      if (result.queued) return;
-      qc.setQueryData(qk.document(result.data.id), result.data);
-      qc.invalidateQueries({ queryKey: qk.documents(patientId) });
-    },
+    mutationFn: ({ itemId, body }) => docs.correctItem(itemId, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.document(documentId) }),
   });
 }
 
-/* ---- Summary ---- */
+export function useRejectItem(documentId: string) {
+  const qc = useQueryClient();
+  return useMutation<void, ApiError, { itemId: string; reason: docs.RejectReason; note?: string }>({
+    mutationFn: ({ itemId, reason, note }) => docs.rejectItem(itemId, { reason, note }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.document(documentId) }),
+  });
+}
 
-/**
- * Fetch the doctor snapshot. A 404 means "no summary yet" — surfaced as
- * `data: null` (not an error) so the UI can offer to generate one. While a
- * generation is in progress, pass `poll` to refetch every 2s until it lands.
- */
-export function useSummary(
-  patientId: string,
-  poll = false,
-): UseQueryResult<Summary | null, ApiError> {
+/* ---- summary ---- */
+
+export function useSummary(patientId: string, polling: boolean) {
   return useQuery({
     queryKey: qk.summary(patientId),
+    queryFn: () => summary.getSummary(patientId),
     enabled: !!patientId,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await api.getSummary(patientId);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
-    refetchInterval: (query) => {
-      if (!poll) return false;
-      return query.state.data ? false : POLL_MS;
-    },
+    refetchInterval: polling ? 3000 : false,
   });
 }
 
 export function useGenerateSummary(patientId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.generateSummary(patientId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.summary(patientId) });
-    },
-  });
+  return useMutation({ mutationFn: () => summary.generateSummary(patientId) });
 }
 
-/**
- * Fetch the snapshot translated into `lang`. Only enabled once a base summary
- * exists and a non-default language is selected; the base query already covers
- * the patient's default language.
- */
-export function useTranslatedSummary(
-  patientId: string,
-  lang: SummaryLang,
-  enabled: boolean,
-): UseQueryResult<Summary | null, ApiError> {
+export function useTranslatedSummary(patientId: string, lang: summary.SummaryLang | null) {
   return useQuery({
-    queryKey: qk.summaryTranslated(patientId, lang),
-    enabled: enabled && !!patientId,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await api.getTranslatedSummary(patientId, lang);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
+    queryKey: qk.translated(patientId, lang ?? "en"),
+    queryFn: () => summary.getTranslatedSummary(patientId, lang as summary.SummaryLang),
+    enabled: !!patientId && !!lang && lang !== "en",
   });
 }
 
-/** Patient-friendly plain-language narrative, fetched on demand. */
-export function usePlainSummary(
-  patientId: string,
-  lang: SummaryLang,
-  enabled: boolean,
-): UseQueryResult<PlainSummary | null, ApiError> {
+export function usePlainSummary(patientId: string, lang: summary.SummaryLang, enabled: boolean) {
   return useQuery({
-    queryKey: qk.summaryPlain(patientId, lang),
-    enabled: enabled && !!patientId,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await api.getPlainSummary(patientId, lang);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
+    queryKey: qk.plain(patientId, lang),
+    queryFn: () => summary.getPlainSummary(patientId, lang),
+    enabled: !!patientId && enabled,
   });
 }
 
-/**
- * Drug-interaction / allergy-conflict report. Surfaced as a verification aid;
- * a missing report (404) is treated as "nothing to surface", not an error.
- */
-export function useInteractions(
-  patientId: string,
-  enabled = true,
-): UseQueryResult<InteractionReport | null, ApiError> {
+export function useInteractions(patientId: string) {
   return useQuery({
     queryKey: qk.interactions(patientId),
-    enabled: enabled && !!patientId,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await api.getInteractions(patientId);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
+    queryFn: () => summary.getInteractions(patientId),
+    enabled: !!patientId,
   });
 }
 
-/** ICD-11 / NAMASTE codes mapped to the patient's items. */
-export function usePatientCodes(
-  patientId: string,
-  enabled = true,
-): UseQueryResult<ItemCodes[] | null, ApiError> {
+/* ---- platform (PENDING BACKEND) ---- */
+
+export function useQueue(date: string, mine: boolean) {
   return useQuery({
-    queryKey: qk.codes(patientId),
-    enabled: enabled && !!patientId,
-    retry: false,
-    queryFn: async () => {
-      try {
-        return await api.getPatientCodes(patientId);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) return null;
-        throw err;
-      }
-    },
+    queryKey: qk.queue(date, mine),
+    queryFn: () => platform.getQueue({ date, mine }),
+    refetchInterval: (q) => (q.state.error ? false : 15_000),
   });
+}
+
+/* ---- admin ---- */
+
+export function useAudit() {
+  return useQuery({ queryKey: qk.audit, queryFn: () => admin.getRecentAudit(100) });
+}
+
+export function useUsers() {
+  return useQuery({ queryKey: qk.users, queryFn: admin.listUsers });
 }

@@ -2,49 +2,52 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
-import { AuthProvider } from "./auth";
-import { I18nProvider } from "./i18n";
-import { OfflineProvider } from "./offline/provider";
-import { ServiceWorkerRegistrar } from "./offline/register-sw";
-import { ThemeProvider } from "./theme";
+import { ToastProvider, ToastViewport } from "@/components/ui/Toast";
+import { TooltipProvider } from "@/components/ui/Tooltip";
+import { ApiError } from "@/lib/api/client";
+import type { Locale } from "@/lib/i18n/config";
+import { I18nProvider } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/messages/en";
+import { OfflineProvider } from "@/lib/offline/provider";
+import { RegisterServiceWorker } from "@/lib/offline/register-sw";
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({
+  locale,
+  messages,
+  children,
+}: {
+  locale: Locale;
+  messages: Messages;
+  children: React.ReactNode;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
             staleTime: 30_000,
-            retry: 1,
             refetchOnWindowFocus: false,
-            // Offline-first: a paused query keeps serving the copy hydrated
-            // from IndexedDB instead of erroring, and resumes on reconnect.
-            // (This is TanStack's default; stated explicitly because the whole
-            // offline read path depends on it.)
-            networkMode: "online",
-            // Refetch as soon as the link returns so a cached snapshot is
-            // never left stale once it can be refreshed.
             refetchOnReconnect: true,
+            networkMode: "online",
+            // Never retry a 4xx: missing endpoints and auth errors are answers.
+            retry: (count, error) =>
+              !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 1,
           },
-          mutations: {
-            // Mutations must NOT pause offline — they have to reach the outbox
-            // so the user gets a truthful "queued" state (PROJECT.md §4.5).
-            networkMode: "always",
-          },
+          mutations: { networkMode: "always" },
         },
       }),
   );
-
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <I18nProvider>
-          <OfflineProvider>
-            <ServiceWorkerRegistrar />
-            <AuthProvider>{children}</AuthProvider>
-          </OfflineProvider>
-        </I18nProvider>
-      </ThemeProvider>
+      <I18nProvider locale={locale} messages={messages}>
+        <TooltipProvider delay={400}>
+          <ToastProvider>
+            <OfflineProvider>{children}</OfflineProvider>
+            <ToastViewport />
+            <RegisterServiceWorker />
+          </ToastProvider>
+        </TooltipProvider>
+      </I18nProvider>
     </QueryClientProvider>
   );
 }

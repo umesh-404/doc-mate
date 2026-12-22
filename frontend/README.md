@@ -1,71 +1,59 @@
-# Doc-mate — Frontend
+# Doc-mate frontend
 
-Next.js (App Router) + TypeScript + Tailwind CSS + TanStack Query. The doctor
-**Patient Snapshot** is the centerpiece: a fast, calm, citation-backed read of a
-patient's longitudinal record. The AI **summarises and cites — it never
-diagnoses**.
+Next.js 16 (App Router, React 19), TypeScript 5.9, Tailwind CSS 4, Base UI and
+React Aria components, TanStack Query. Installable PWA. UI in English, Hindi,
+Tamil and Telugu.
 
-## Prerequisites
-
-- Node.js 18.18+ (tested on Node 24)
-- The FastAPI backend running at `http://localhost:8000` (for live auth/data)
-
-## Setup
+## Run
 
 ```bash
 cd frontend
-cp .env.example .env.local   # set NEXT_PUBLIC_API_URL if not localhost:8000
+cp .env.example .env.local
 npm install
-npm run dev                  # http://localhost:3000
+npm run dev            # http://localhost:3000, /api proxied to API_PROXY_TARGET
 ```
 
-## Scripts
+| Command              | Purpose                                                  |
+| -------------------- | -------------------------------------------------------- |
+| `npm run build`      | Production build (`output: "standalone"`)                |
+| `npm run typecheck`  | `tsc --noEmit`                                           |
+| `npm run lint`       | ESLint 9 flat config                                     |
+| `npm test`           | Vitest unit and component tests                          |
+| `npm run test:e2e`   | Playwright smoke and accessibility tests (API mocked)    |
 
-| Command             | Purpose                          |
-| ------------------- | -------------------------------- |
-| `npm run dev`       | Start the dev server (port 3000) |
-| `npm run build`     | Production build                 |
-| `npm run start`     | Serve the production build       |
-| `npm run lint`      | ESLint (next/core-web-vitals)    |
-| `npm run typecheck` | `tsc --noEmit` (strict)          |
+Screenshots for visual review: `SHOTS_DIR=/some/dir npx playwright test screenshots`.
 
 ## Environment
 
-| Variable              | Default                 | Notes                     |
-| --------------------- | ----------------------- | ------------------------- |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Base URL of the backend.  |
+| Variable           | Where   | Purpose                                                                 |
+| ------------------ | ------- | ----------------------------------------------------------------------- |
+| `API_PROXY_TARGET` | dev     | Next rewrites `/api/*` here. In production Caddy routes `/api` instead. |
+| `API_INTERNAL_URL` | server  | Session check for protected pages (`GET /auth/me` with the user's cookies). |
+| `HOSPITAL_NAME`    | server  | Shown in the header and on the sign-in page.                            |
 
-## Routes
+No API URL is compiled into the browser bundle: the browser always calls
+same-origin `/api/*`.
 
-| Route                          | Role      | Description                                    |
-| ------------------------------ | --------- | ---------------------------------------------- |
-| `/`                            | public    | Landing + login (routes by role on success)   |
-| `/reception/patients`          | reception | Patient list + "New patient" entry point       |
-| `/reception/patients/new`      | reception | Create patient + multi-file upload (UI)        |
-| `/doctor/patients`             | doctor    | Patient list                                   |
-| `/doctor/patients/[id]`        | doctor    | **Patient Snapshot** (the wow screen)          |
+## Production
 
-## Auth / token flow
+`npm run build`, then run `.next/standalone/server.js` with `.next/static` and
+`public/` copied next to it. Security headers (CSP, HSTS) are set by Caddy.
 
-1. `POST {API}/auth/login` with `{ email, password }` → `{ access_token, token_type, role }`.
-2. The JWT is stored in `localStorage` (fine for the demo) and sent as
-   `Authorization: Bearer <token>` on every request.
-3. `GET {API}/auth/me` resolves the current user on load and after login.
-4. `AuthProvider` (`lib/auth.tsx`) exposes `login`, `logout`, `user`, `role`,
-   `status`. `RequireRole` guards each screen and redirects by role.
+## Structure
 
-Roles: `reception` and `doctor`.
+- `app/` routes: `/login`, `/account/password`, `(app)/reception/*`,
+  `(app)/doctor/*`, `(app)/admin/*`; `/design-system` in development only.
+- `proxy.ts` coarse route protection on session cookies; `(app)/layout.tsx`
+  verifies the session with the API.
+- `lib/api/*` typed client. Functions marked PENDING BACKEND call endpoints the
+  API does not have yet; screens show "not available on this server yet".
+- `lib/labs/parse.ts` structured lab observations to trend series.
+- `lib/offline/*` AES-GCM encrypted cache and outbox, wiped on sign-out.
+- `components/ui` design system, `components/clinical` snapshot, labs, sources.
 
-## i18n
+## Auth
 
-Lightweight typed dictionaries for **English / Hindi / Tamil** in
-`lib/i18n/dictionaries.ts`, switched via `I18nProvider` + the header
-`LanguageSwitcher`. The chosen locale is remembered in `localStorage`.
-
-## Notes
-
-- The patient list and snapshot use **synthetic mock data** (`lib/mock-data.ts`)
-  so the UI is complete before the backend ingestion/RAG pipeline is wired in.
-  The typed API client (`lib/api.ts`) is ready to replace the mocks.
-- Citation chips are load-bearing but currently no-op stubs; they will open the
-  source document/region once the backend viewer exists.
+Cookie session set by the API (`dm_access`, `dm_refresh` httpOnly; `dm_csrf`
+readable). Every write sends `X-CSRF-Token`. A 401 triggers one refresh; if it
+fails the screen locks in place for re-authentication. 15 minutes without
+activity locks the screen.
