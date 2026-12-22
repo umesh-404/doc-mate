@@ -8,6 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as admin from "@/lib/api/admin";
+import * as compliance from "@/lib/api/compliance";
 import { ApiError } from "@/lib/api/client";
 import * as docs from "@/lib/api/documents";
 import * as patients from "@/lib/api/patients";
@@ -45,6 +46,13 @@ export const qk = {
   auditVerify: ["audit-verify"] as const,
   users: ["users"] as const,
   feedbackStats: (since: string) => ["feedback-stats", since] as const,
+  dataRequests: (status: string, kind: string, overdue: boolean) => ["data-requests", status, kind, overdue] as const,
+  dataRequest: (id: string) => ["data-request", id] as const,
+  patientRequests: (patientId: string) => ["data-requests", "patient", patientId] as const,
+  incidents: ["incidents"] as const,
+  incident: (id: string) => ["incident", id] as const,
+  notificationsDue: ["incidents", "due"] as const,
+  incidentMeta: ["incidents", "meta"] as const,
 };
 
 /** A write the server has not seen yet is never shown as saved. */
@@ -405,4 +413,84 @@ export function useFeedbackStats(since: string) {
 /** Run on demand only (the check reads the whole log). */
 export function useAuditVerify() {
   return useQuery({ queryKey: qk.auditVerify, queryFn: admin.verifyAuditChain, enabled: false, retry: false, gcTime: 0 });
+}
+
+/* ---- data-principal requests and incidents (docs/api/compliance.md) ---- */
+
+export function useDataRequests(filter: compliance.RequestFilter) {
+  return useQuery({
+    queryKey: qk.dataRequests(filter.status ?? "all", filter.kind ?? "all", Boolean(filter.overdue)),
+    queryFn: () => compliance.listDataRequests(filter),
+  });
+}
+
+export function useDataRequest(id: string | null) {
+  return useQuery({ queryKey: qk.dataRequest(id ?? ""), queryFn: () => compliance.getDataRequest(id!), enabled: Boolean(id) });
+}
+
+export function usePatientRequests(patientId: string) {
+  return useQuery({ queryKey: qk.patientRequests(patientId), queryFn: () => compliance.listPatientRequests(patientId) });
+}
+
+export function useCreateDataRequest(patientId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: compliance.DataRequestCreate) => compliance.createDataRequest(patientId, body),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["data-requests"] }),
+  });
+}
+
+export function useTransitionRequest(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: compliance.Transition) => compliance.transitionRequest(id, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["data-requests"] });
+      void qc.invalidateQueries({ queryKey: qk.dataRequest(id) });
+    },
+  });
+}
+
+export function useRequestNote(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (note: string) => compliance.addRequestNote(id, note),
+    onSuccess: (data) => qc.setQueryData(qk.dataRequest(id), data),
+  });
+}
+
+export function useIncidents() {
+  return useQuery({ queryKey: qk.incidents, queryFn: compliance.listIncidents });
+}
+
+/** The 6-hour clock is short: refresh the due list every minute. */
+export function useNotificationsDue() {
+  return useQuery({ queryKey: qk.notificationsDue, queryFn: compliance.getNotificationsDue, refetchInterval: 60_000 });
+}
+
+export function useIncidentMeta() {
+  return useQuery({ queryKey: qk.incidentMeta, queryFn: compliance.getIncidentMeta, staleTime: Infinity });
+}
+
+export function useIncident(id: string | null) {
+  return useQuery({ queryKey: qk.incident(id ?? ""), queryFn: () => compliance.getIncident(id!), enabled: Boolean(id) });
+}
+
+export function useCreateIncident() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: compliance.createIncident,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["incidents"] }),
+  });
+}
+
+export function useUpdateIncident(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: compliance.IncidentUpdate) => compliance.updateIncident(id, body),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.incident(id), data);
+      void qc.invalidateQueries({ queryKey: ["incidents"] });
+    },
+  });
 }

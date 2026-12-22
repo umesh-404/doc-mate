@@ -28,6 +28,7 @@ import {
   useUploadDocument,
 } from "@/lib/queries";
 import { useWorkContext } from "@/lib/work-context";
+import { DataRightsPanel } from "./LogDataRequest";
 import { TokenLabel, VisitDialog, VisitStatusTag } from "./Visits";
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -70,6 +71,7 @@ function PatientRecord({ patient }: { patient: Patient }) {
         <div className="flex flex-col gap-6 self-start">
           <TodayVisit patient={patient} />
           <UploadPanel patientId={patient.id} />
+          <DataRightsPanel patient={patient} />
         </div>
         <section aria-labelledby="docs-h" className="flex min-w-0 flex-col gap-3">
           <h2 id="docs-h" className="text-h2">

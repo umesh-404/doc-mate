@@ -25,6 +25,8 @@ function navFor(role: Role, m: ReturnType<typeof useI18n>["m"]): NavItem[] {
       { href: "/admin", label: m.header.navUsers, match: (p) => p === "/admin" },
       { href: "/admin/facilities", label: m.header.navFacilities, match: (p) => p.startsWith("/admin/facilities") },
       { href: "/admin/feedback", label: m.header.navFeedback, match: (p) => p.startsWith("/admin/feedback") },
+      { href: "/admin/data-requests", label: m.header.navDataRequests, match: (p) => p.startsWith("/admin/data-requests") },
+      { href: "/admin/incidents", label: m.header.navIncidents, match: (p) => p.startsWith("/admin/incidents") },
       { href: "/admin/audit", label: m.header.navAudit, match: (p) => p.startsWith("/admin/audit") },
     ];
   }
