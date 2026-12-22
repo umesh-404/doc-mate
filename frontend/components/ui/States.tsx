@@ -66,17 +66,8 @@ export function ErrorState({
   );
 }
 
-/** Maps an API error to the right state: offline, pending backend, or error. */
-export function QueryErrorState({
-  error,
-  onRetry,
-  feature,
-}: {
-  error: unknown;
-  onRetry?: () => void;
-  /** Endpoint name shown when the server does not have this feature yet. */
-  feature?: string;
-}) {
+/** Maps an API error to the right state: offline, not on this server, or error. */
+export function QueryErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { m } = useI18n();
   if (error instanceof ApiError && error.isNetwork) {
     return (
@@ -90,8 +81,8 @@ export function QueryErrorState({
       </div>
     );
   }
-  if (error instanceof ApiError && error.isMissingEndpoint && feature) {
-    return <PendingBackend feature={feature} />;
+  if (error instanceof ApiError && error.isMissingEndpoint) {
+    return <NotOnServer />;
   }
   return (
     <ErrorState
@@ -107,16 +98,15 @@ export function QueryErrorState({
   );
 }
 
-export function PendingBackend({ feature }: { feature: string }) {
-  const { m, t } = useI18n();
+/** The API this screen talks to is older than the screen (a partial upgrade). */
+export function NotOnServer() {
+  const { m } = useI18n();
   return (
     <div className="flex gap-3 rounded-card border border-dashed border-control bg-surface px-4 py-3 text-dense">
       <Hourglass aria-hidden className="mt-0.5 size-5 shrink-0 text-ink-3" />
       <div className="flex flex-col gap-1">
-        <p className="font-semibold text-ink">{m.states.pendingBackendTitle}</p>
-        <p className="text-ink-2">
-          {t(m.states.pendingBackendBody, { feature })}
-        </p>
+        <p className="font-semibold text-ink">{m.states.notOnServerTitle}</p>
+        <p className="text-ink-2">{m.states.notOnServerBody}</p>
       </div>
     </div>
   );
