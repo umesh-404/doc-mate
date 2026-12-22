@@ -3,6 +3,9 @@
 Creates:
   reception@demo / demo1234  (role: reception)
   doctor@demo    / demo1234  (role: doctor)
+  admin@demo     / demo1234  (role: admin; must enrol TOTP at first sign-in)
+
+Refuses to run when ENVIRONMENT=production.
 
 Run from the backend/ directory after migrations:
     python -m scripts.seed
@@ -30,10 +33,19 @@ DEMO_USERS = [
         "role": UserRole.doctor,
         "password": "demo1234",
     },
+    {
+        "email": "admin@demo",
+        "full_name": "Admin Demo",
+        "role": UserRole.admin,
+        "password": "demo1234",
+    },
 ]
 
 
 def seed() -> None:
+    from app.core.config import refuse_demo_seeding
+
+    refuse_demo_seeding()
     session = get_sessionmaker()()
     try:
         for spec in DEMO_USERS:

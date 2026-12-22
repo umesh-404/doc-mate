@@ -128,7 +128,9 @@ def make_pdf() -> bytes:
 # ---------------------------------------------------------------------------
 def login(client: httpx.Client, email: str, password: str) -> str:
     resp = client.post(
-        f"{BASE_URL}/auth/login", json={"email": email, "password": password}
+        # Form login returns a bearer token for scripts; JSON login sets
+        # httpOnly cookies only (browser flow).
+        f"{BASE_URL}/auth/login", data={"username": email, "password": password}
     )
     require(
         resp.status_code == 200,

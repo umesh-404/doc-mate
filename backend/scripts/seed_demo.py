@@ -1142,6 +1142,9 @@ def _seed_patient(session, spec: dict) -> None:
 
 
 def seed() -> None:
+    from app.core.config import refuse_demo_seeding
+
+    refuse_demo_seeding()
     session = get_sessionmaker()()
     try:
         _seed_users(session)

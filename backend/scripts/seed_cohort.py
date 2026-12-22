@@ -646,6 +646,9 @@ def build_plan(size: int) -> list[dict]:
 
 
 def seed(size: int = COHORT_SIZE) -> None:
+    from app.core.config import refuse_demo_seeding
+
+    refuse_demo_seeding()
     size = max(1, int(size))
     plan = build_plan(size)
 
