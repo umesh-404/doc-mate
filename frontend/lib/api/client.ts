@@ -81,6 +81,9 @@ function emitSessionExpired(): void {
   for (const fn of expiredListeners) fn();
 }
 
+/** 401 codes about the credential sent in the body, not the session. */
+const CREDENTIAL_ERRORS = new Set(["mfa_required", "mfa_invalid", "invalid_credentials"]);
+
 let refreshing: Promise<boolean> | null = null;
 
 /** One refresh at a time; concurrent 401s wait for the same attempt. */
@@ -154,7 +157,10 @@ export async function apiFetch(path: string, opts: RequestOptions = {}): Promise
 
   if (res.status === 401 && !opts.skipAuthRetry) {
     const peek = await toApiError(res.clone());
-    if (peek.code === "mfa_required") throw peek;
+    // These 401s answer a credential in the request body (a password or a
+    // code), not the session: refreshing would retry the same wrong value and
+    // then sign the user out.
+    if (CREDENTIAL_ERRORS.has(peek.code)) throw peek;
     const ok = await refreshSession();
     if (ok) {
       // The refresh rotated dm_csrf; pick up the new value.

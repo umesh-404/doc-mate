@@ -2,11 +2,10 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { QrCode } from "@/components/ui/QrCode";
-import { SkeletonText } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { mfaSetup, mfaVerify } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
@@ -21,8 +20,10 @@ export function groupSecret(secret: string): string {
 }
 
 /**
- * Two-step verification enrolment: scan the QR code (rendered here, never
- * by a third party) or type the key, then confirm with a 6-digit code.
+ * Two-step verification enrolment. The password is asked for again first
+ * (the API re-authenticates before it issues a secret), then the QR code is
+ * shown (rendered here, never by a third party) or the key typed, and the
+ * enrolment is confirmed with a 6-digit code.
  */
 export function MfaSetup() {
   const { m } = useI18n();
@@ -30,18 +31,13 @@ export function MfaSetup() {
   const router = useRouter();
   const forced = useSearchParams().get("forced") === "1";
   const { notify } = useToast();
-  const started = useRef(false);
   const setup = useMutation({ mutationFn: mfaSetup });
+  const [password, setPassword] = useState("");
+  const [passwordTried, setPasswordTried] = useState(false);
   const [code, setCode] = useState("");
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (started.current || user.mfa_enabled) return;
-    started.current = true;
-    setup.mutate();
-  }, [setup, user.mfa_enabled]);
 
   if (user.mfa_enabled) {
     return (
@@ -50,6 +46,46 @@ export function MfaSetup() {
       </Page>
     );
   }
+
+  const header = <PageHeader title={m.mfa.title} description={forced ? m.mfa.forced : m.mfa.intro} />;
+
+  if (!setup.data) {
+    const start = (e: React.FormEvent) => {
+      e.preventDefault();
+      setPasswordTried(true);
+      if (!password) return;
+      setup.mutate({ password }, { onSettled: () => setPassword("") });
+    };
+    const wrongPassword = setup.error instanceof ApiError && setup.error.code === "invalid_credentials";
+    return (
+      <Page>
+        {header}
+        <section aria-labelledby="mfa-reauth" className="flex max-w-md flex-col gap-3">
+          <h2 id="mfa-reauth" className="text-h3">
+            {m.mfa.reauthTitle}
+          </h2>
+          <p className="text-dense text-ink-2">{m.mfa.reauthHint}</p>
+          <form noValidate onSubmit={start} className="flex flex-col gap-4">
+            {setup.error ? (
+              <p role="alert" className="rounded-control border border-critical/40 bg-critical-surface px-3 py-2 text-dense">
+                {wrongPassword ? m.mfa.wrongPassword : m.mfa.setupFailed}
+              </p>
+            ) : null}
+            <input type="text" name="username" autoComplete="username" value={user.email} readOnly hidden />
+            <Field label={m.auth.currentPassword} error={passwordTried && !password && !setup.error ? m.common.required : null} required>
+              <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <div>
+              <Button type="submit" variant="primary" busy={setup.isPending}>
+                {m.mfa.start}
+              </Button>
+            </div>
+          </form>
+        </section>
+      </Page>
+    );
+  }
+  const enrolment = setup.data;
 
   const valid = /^\d{6}$/.test(code);
   const submit = async (e: React.FormEvent) => {
@@ -78,34 +114,21 @@ export function MfaSetup() {
 
   return (
     <Page>
-      <PageHeader title={m.mfa.title} description={forced ? m.mfa.forced : m.mfa.intro} />
+      {header}
       <div className="grid max-w-3xl gap-8 md:grid-cols-[auto_minmax(0,1fr)]">
         <section aria-labelledby="mfa-scan" className="flex flex-col gap-3">
           <h2 id="mfa-scan" className="text-h3">
             {m.mfa.step1}
           </h2>
-          {setup.isPending ? <SkeletonText lines={4} /> : null}
-          {setup.error ? (
-            <div role="alert" className="flex flex-col items-start gap-2 text-dense">
-              <p>{m.mfa.setupFailed}</p>
-              <Button size="sm" onClick={() => setup.mutate()}>
-                {m.common.retry}
-              </Button>
-            </div>
-          ) : null}
-          {setup.data ? (
-            <>
-              <QrCode value={setup.data.otpauth_uri} label={m.mfa.qrLabel} size={208} />
-              <p className="max-w-[16rem] text-micro text-ink-2">{m.mfa.scanHint}</p>
-              <details className="text-dense">
-                <summary className="cursor-pointer text-label text-ink-2">{m.mfa.cantScan}</summary>
-                <p className="mt-2 text-micro text-ink-2">{m.mfa.typeKey}</p>
-                <code className="mt-1 block font-mono text-data tracking-wide select-all" data-testid="mfa-secret" lang="en">
-                  {groupSecret(setup.data.secret)}
-                </code>
-              </details>
-            </>
-          ) : null}
+          <QrCode value={enrolment.otpauth_uri} label={m.mfa.qrLabel} size={208} />
+          <p className="max-w-[16rem] text-micro text-ink-2">{m.mfa.scanHint}</p>
+          <details className="text-dense">
+            <summary className="cursor-pointer text-label text-ink-2">{m.mfa.cantScan}</summary>
+            <p className="mt-2 text-micro text-ink-2">{m.mfa.typeKey}</p>
+            <code className="mt-1 block font-mono text-data tracking-wide select-all" data-testid="mfa-secret" lang="en">
+              {groupSecret(enrolment.secret)}
+            </code>
+          </details>
         </section>
         <section aria-labelledby="mfa-confirm" className="flex flex-col gap-3">
           <h2 id="mfa-confirm" className="text-h3">
@@ -128,7 +151,7 @@ export function MfaSetup() {
               />
             </Field>
             <div>
-              <Button type="submit" variant="primary" busy={busy} disabled={!setup.data}>
+              <Button type="submit" variant="primary" busy={busy}>
                 {m.mfa.confirm}
               </Button>
             </div>

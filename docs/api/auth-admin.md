@@ -75,9 +75,18 @@ header (scripts, API clients) are unaffected. A failed check returns 403
 | POST   | `/auth/logout`          | none                                     | `{ok:true}`, revokes the session and clears cookies |
 | GET    | `/auth/me`              | none                                     | `{user fields}` |
 | POST   | `/auth/change-password` | `{current_password, new_password}`       | `{user fields}`, ends the user's other sessions |
-| POST   | `/auth/mfa/setup`       | none                                     | `{otpauth_uri, secret}` (pending until verified) |
+| POST   | `/auth/mfa/setup`       | `{password}`                             | `{otpauth_uri, secret}` (pending until verified); 401 `invalid_credentials` if the password is wrong |
 | POST   | `/auth/mfa/verify`      | `{code}`                                 | `{user fields}` with `mfa_enabled:true` |
 | POST   | `/auth/mfa/disable`     | `{password, code}`                       | 403 `mfa_required_for_role` if the role requires MFA |
+
+**Re-authentication.** `/auth/mfa/setup` and `/auth/mfa/disable` ask for the
+current password even though the caller has a session, so a stolen session
+cookie cannot bind an attacker's authenticator or remove the second factor.
+Disable also needs a current code. A wrong password returns 401
+`invalid_credentials`, issues nothing and writes an `mfa_enroll` audit row
+with outcome 401. These 401s are about the body, not the session: the web
+client shows them without refreshing or ending the session. The same is true
+of `/auth/change-password` and of `mfa_invalid` from `/auth/mfa/verify`.
 
 Login errors:
 

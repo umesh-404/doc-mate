@@ -57,6 +57,17 @@ describe("api client", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["invalid_credentials", "mfa_invalid"])("does not refresh or expire the session on %s", async (code) => {
+    const fetchMock = vi.fn().mockResolvedValue(json(401, { detail: { code, message: "wrong" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const expired = vi.fn();
+    const off = onSessionExpired(expired);
+    await expect(apiJson("/auth/mfa/setup", { method: "POST", body: { password: "x" } })).rejects.toMatchObject({ code });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(expired).not.toHaveBeenCalled();
+    off();
+  });
+
   it("reports missing endpoints distinctly from other 404s and network failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json(404, { detail: "Not Found" })));
     await expect(apiJson("/queue")).rejects.toMatchObject({ isMissingEndpoint: true });

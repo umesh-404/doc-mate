@@ -187,6 +187,9 @@ test("a new admin changes the one-time password, enrols MFA and manages staff an
   await page.getByRole("button", { name: "Save" }).click();
 
   await page.waitForURL(/\/account\/mfa\?forced=1/);
+  // Enrolment re-authenticates before the secret is issued.
+  await page.getByRole("textbox", { name: /^Current password/ }).fill(next);
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByTestId("qr-code")).toBeVisible();
   await axe(page);
   await page.getByText("Cannot scan?").click();

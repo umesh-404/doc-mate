@@ -835,6 +835,10 @@ const en = {
     expired: "Setup expired. Reload the page to start again.",
     failed: "It could not be turned on. Try again.",
     setupFailed: "Setup could not start.",
+    reauthTitle: "Confirm it is you",
+    reauthHint: "Enter your password again before you add an authenticator app.",
+    start: "Continue",
+    wrongPassword: "The password is not right. Nothing was changed.",
   },
   display: {
     title: "Waiting room",

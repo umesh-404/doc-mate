@@ -38,8 +38,9 @@ export function changePassword(body: {
   return apiJson<SessionUser>("/auth/change-password", { method: "POST", body });
 }
 
-export function mfaSetup(): Promise<{ otpauth_uri: string; secret: string }> {
-  return apiJson("/auth/mfa/setup", { method: "POST" });
+/** Starts enrolment. The API asks for the password again (re-authentication). */
+export function mfaSetup(body: { password: string }): Promise<{ otpauth_uri: string; secret: string }> {
+  return apiJson("/auth/mfa/setup", { method: "POST", body });
 }
 
 export function mfaVerify(body: { code: string }): Promise<SessionUser> {

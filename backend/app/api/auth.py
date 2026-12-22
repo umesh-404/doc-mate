@@ -5,7 +5,7 @@
     POST /auth/logout           revoke the session, clear cookies
     GET  /auth/me               the signed-in user
     POST /auth/change-password
-    POST /auth/mfa/setup        start TOTP enrolment -> {otpauth_uri, secret}
+    POST /auth/mfa/setup        {password} -> start TOTP enrolment {otpauth_uri, secret}
     POST /auth/mfa/verify       confirm enrolment with a code
     POST /auth/mfa/disable      (roles where MFA is optional)
 
@@ -69,6 +69,7 @@ from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
     MfaDisableRequest,
+    MfaSetupRequest,
     MfaSetupResponse,
     MfaVerifyRequest,
     OkResponse,
@@ -428,10 +429,33 @@ def change_password(
 
 
 @router.post("/mfa/setup", response_model=MfaSetupResponse)
-def mfa_setup(user: CurrentUser, db: DbSession) -> MfaSetupResponse:
+def mfa_setup(
+    user: CurrentUser,
+    db: DbSession,
+    payload: Annotated[MfaSetupRequest, Body()],
+) -> MfaSetupResponse:
     ratelimit.enforce("mfa_setup", f"user:{user.id}", settings.rate_limit_mfa)
     if user.mfa_enabled:
         raise api_error(status.HTTP_409_CONFLICT, "mfa_already_enabled", "MFA is already on")
+    # Re-authenticate: whoever holds a stolen session cookie must not be able
+    # to bind their own authenticator to the account.
+    ok, _ = verify_and_upgrade(payload.password, user.hashed_password)
+    if not ok:
+        record_access(
+            db,
+            actor=user,
+            action=AuditAction.mfa_enroll,
+            resource_type="user",
+            resource_id=user.id,
+            reason="invalid_credentials",
+            outcome=401,
+        )
+        db.commit()
+        raise api_error(
+            status.HTTP_401_UNAUTHORIZED,
+            "invalid_credentials",
+            "Current password is incorrect",
+        )
     secret = mfa.new_secret()
     user.mfa_pending_secret_encrypted = mfa.encrypt_secret(secret)
     db.commit()

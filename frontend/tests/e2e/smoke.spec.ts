@@ -336,3 +336,35 @@ test("incidents show the CERT-In clock and record a report", async ({ page, cont
   await expect(cert.getByText(/^Done /)).toBeVisible();
   expect(log.writes.find((w) => w.method === "PATCH")?.body).toMatchObject({ cert_in_reference: "CERTIN-2026-1" });
 });
+
+test("MFA setup asks for the password again before it shows a secret", async ({ page, context }) => {
+  await signIn(context, "reception");
+  await mockApi(page, "reception");
+  const secret = "JBSWY3DPEHPK3PXP";
+  const setups: { body: unknown; csrf: string | undefined }[] = [];
+  await page.route("**/api/auth/mfa/setup", async (route) => {
+    const body = route.request().postDataJSON() as { password?: string };
+    setups.push({ body, csrf: route.request().headers()["x-csrf-token"] });
+    if (body?.password !== "correct horse battery staple") {
+      return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: { code: "invalid_credentials", message: "no" } }) });
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ otpauth_uri: `otpauth://totp/Doc-mate:s.kumar?secret=${secret}`, secret }) });
+  });
+  await page.goto("/account/mfa");
+  await expect(page.getByRole("heading", { name: "Confirm it is you" })).toBeVisible();
+  await expect(page.getByTestId("qr-code")).toHaveCount(0);
+  await axe(page);
+
+  await page.getByLabel(/^Current password/).fill("wrong one");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText("The password is not right");
+  await expect(page).toHaveURL(/\/account\/mfa$/); // the session was not ended
+
+  await page.getByLabel(/^Current password/).fill("correct horse battery staple");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByTestId("qr-code")).toBeVisible();
+  await page.getByText("Cannot scan?").click();
+  await expect(page.getByTestId("mfa-secret")).toHaveText("JBSW Y3DP EHPK 3PXP");
+  expect(setups.map((w) => w.body)).toEqual([{ password: "wrong one" }, { password: "correct horse battery staple" }]);
+  expect(setups.every((w) => w.csrf === "csrf-test")).toBe(true);
+});

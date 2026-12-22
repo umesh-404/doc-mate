@@ -444,7 +444,9 @@ def test_bcrypt_72_byte_truncation_is_not_exploitable():
 # MFA
 # ---------------------------------------------------------------------------
 def _enrol(client, db, user) -> str:
-    setup = client.post("/auth/mfa/setup", headers=csrf_headers(client))
+    setup = client.post(
+        "/auth/mfa/setup", json={"password": PASSWORD}, headers=csrf_headers(client)
+    )
     assert setup.status_code == 200, setup.text
     body = setup.json()
     assert body["otpauth_uri"].startswith("otpauth://totp/")
@@ -457,6 +459,35 @@ def _enrol(client, db, user) -> str:
     assert verify.status_code == 200, verify.text
     assert verify.json()["mfa_enabled"] is True
     return secret
+
+
+def test_mfa_setup_requires_the_current_password(client, make_user, db, audit_start):
+    user = make_user("doctor")
+    login(client, user.email)
+    missing = client.post("/auth/mfa/setup", headers=csrf_headers(client))
+    assert missing.status_code == 422
+    wrong = client.post(
+        "/auth/mfa/setup", json={"password": "not-the-password"}, headers=csrf_headers(client)
+    )
+    assert wrong.status_code == 401
+    assert wrong.json()["detail"]["code"] == "invalid_credentials"
+    db.refresh(user)
+    assert user.mfa_pending_secret_encrypted is None  # nothing was issued
+    failed = db.execute(
+        select(AuditLog).where(AuditLog.seq > audit_start, AuditLog.reason == "invalid_credentials")
+    ).scalars().all()
+    assert [(row.action, row.outcome) for row in failed] == [(AuditAction.mfa_enroll, 401)]
+    _enrol(client, db, user)  # the right password still works
+
+
+def test_mfa_setup_requires_the_password_in_setup_mode_too(client, make_user, db):
+    admin = make_user("admin")  # MFA mandatory, not enrolled: setup mode
+    login(client, admin.email)
+    resp = client.post(
+        "/auth/mfa/setup", json={"password": "wrong-password"}, headers=csrf_headers(client)
+    )
+    assert resp.status_code == 401
+    _enrol(client, db, admin)
 
 
 def test_admin_must_enrol_mfa_before_anything_else(client, make_user, db):

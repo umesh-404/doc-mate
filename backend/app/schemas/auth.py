@@ -53,6 +53,11 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=1, max_length=1024)
 
 
+class MfaSetupRequest(BaseModel):
+    #: Re-authentication: a live session alone must not enrol an authenticator.
+    password: str = Field(min_length=1, max_length=1024)
+
+
 class MfaSetupResponse(BaseModel):
     otpauth_uri: str
     secret: str
