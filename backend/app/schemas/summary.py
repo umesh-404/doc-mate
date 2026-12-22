@@ -57,6 +57,8 @@ class Grounding(BaseModel):
     score: float = 1.0  # fraction of non-flags items supported by their source
     method: str = "lexical+numeric overlap v1"
     unsupported_count: int = 0
+    # Lines removed because they failed the faithfulness check.
+    dropped_count: int = 0
 
 
 class Alert(BaseModel):
@@ -66,6 +68,21 @@ class Alert(BaseModel):
     kind: Literal["allergy", "interaction", "abnormal_lab", "missing_data"]
     text: str
     citations: list[Citation] = []
+
+
+class MissingFact(BaseModel):
+    kind: str | None = None
+    label: str | None = None
+    item_id: str | None = None
+    document_id: str | None = None
+
+
+class Completeness(BaseModel):
+    """Hard gate: every verified allergy and high-alert medicine is covered."""
+
+    complete: bool = True
+    required_count: int = 0
+    missing: list[MissingFact] = []
 
 
 class SummaryRead(BaseModel):
@@ -84,6 +101,8 @@ class SummaryRead(BaseModel):
     covered_document_ids: list[uuid.UUID] = []
     unverified_item_count: int = 0
     is_stale: bool | None = None
+    # None for summaries generated before the gate existed.
+    completeness: Completeness | None = None
 
 
 class SummaryGenerateResponse(BaseModel):
