@@ -46,6 +46,8 @@ type SessionValue = {
   /** Returns the number of unsynced writes that a sign-out would discard. */
   pendingWrites: () => Promise<number>;
   signOut: () => Promise<void>;
+  /** After a password change or MFA enrolment: the server's new view of the user. */
+  replaceUser: (next: SessionUser) => void;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -177,6 +179,7 @@ export function SessionProvider({
       unlock,
       pendingWrites: countPendingWrites,
       signOut,
+      replaceUser: (next: SessionUser) => setUser(next),
     }),
     [user, lock, idleCountdown, stayActive, unlock, signOut],
   );

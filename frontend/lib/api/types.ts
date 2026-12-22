@@ -14,9 +14,10 @@ export interface SessionUser {
   email: string;
   full_name: string | null;
   role: Role;
-  /** Contract fields; absent on the current backend, treated as false. */
   must_change_password?: boolean;
   mfa_enabled?: boolean;
+  /** The role requires TOTP; enrolment is forced while mfa_enabled is false. */
+  mfa_required?: boolean;
 }
 
 /* ---- Patients (schemas/patient.py) ---- */
@@ -34,6 +35,9 @@ export interface Patient {
   gender?: string | null;
   date_of_birth?: string | null;
   demographics?: Record<string, unknown> | null;
+  /** Hospital UHID/MRN, generated from the facility code when omitted. */
+  uhid?: string | null;
+  facility_id?: string | null;
   created_at: string;
   updated_at?: string;
 }
@@ -46,6 +50,9 @@ export interface NewPatient {
   phone?: string;
   preferred_language?: string;
   date_of_birth?: string;
+  uhid?: string;
+  /** Required only when the caller is assigned to more than one facility. */
+  facility_id?: string;
 }
 
 /* ---- Documents (schemas/document.py, db/models.py enums) ---- */
@@ -75,6 +82,34 @@ export interface DocumentRead {
 
 export type ClinicalKind = "observation" | "medication" | "allergy" | "condition" | "procedure";
 
+export type ReviewStatus = "pending" | "verified" | "edited" | "rejected";
+
+/** `ClinicalItem.data` keys (CONTRACTS-W2). All optional; readers tolerate absence. */
+export interface ReferenceRange {
+  low: number | null;
+  high: number | null;
+  text: string | null;
+  /** "report": printed on the document. "typical": supplied by the lab-defaults table. */
+  source: "report" | "typical";
+}
+export type ObservationFlag = "H" | "L" | "N" | "A";
+export interface ItemCitation {
+  page: number | null;
+  /** [x0, y0, x1, y1], normalised 0..1. */
+  bbox: [number, number, number, number] | null;
+  quote: string | null;
+}
+export interface ClinicalItemData {
+  value_num?: number | null;
+  reference_range?: ReferenceRange | null;
+  flag?: ObservationFlag | null;
+  citation?: ItemCitation | null;
+  ocr?: { engines?: string[]; agreement?: "agree" | "disagree" | "single"; alternatives?: string[] } | null;
+  formulary?: { matched?: boolean; name?: string | null; high_alert?: boolean; source?: string } | null;
+  extraction_model?: string;
+  extraction_version?: string;
+}
+
 export interface ClinicalItem {
   id: string;
   kind: ClinicalKind;
@@ -85,12 +120,38 @@ export interface ClinicalItem {
   confidence?: number | null;
   verified: boolean;
   source_document_id: string;
+  review_status?: ReviewStatus;
+  verified_by_user_id?: string | null;
+  verified_at?: string | null;
+  review_reason?: string | null;
+  original_values?: Record<string, unknown> | null;
+  /** Present once the extraction layer writes it (ClinicalItem.data). */
+  data?: ClinicalItemData | null;
 }
 
 export interface DocumentDetail extends DocumentRead {
   extracted_text?: string | null;
   error?: string | null;
   items: ClinicalItem[];
+  processing_attempts?: number;
+  processed_at?: string | null;
+}
+
+/** `GET /patients/{id}/observations` row (CONTRACTS-W2). */
+export interface Observation {
+  id: string;
+  label: string;
+  value: string | null;
+  value_num: number | null;
+  unit: string | null;
+  effective_date: string | null;
+  reference_range: ReferenceRange | null;
+  flag: ObservationFlag | null;
+  verified: boolean;
+  review_status: ReviewStatus;
+  confidence: number | null;
+  source_document_id: string;
+  citation: ItemCitation | null;
 }
 
 /* ---- Summary (schemas/summary.py) ---- */
@@ -107,6 +168,9 @@ export type SectionKey =
 export interface Citation {
   document_id: string;
   label: string;
+  /** Frontend-only: where on the document, when the item carries it. */
+  page?: number | null;
+  bbox?: [number, number, number, number] | null;
 }
 
 export interface SummaryItem {
@@ -144,6 +208,9 @@ export interface SummaryAlert {
 
 export interface Summary {
   id: string;
+  is_stale?: boolean | null;
+  unverified_item_count?: number;
+  covered_document_ids?: string[];
   patient_id: string;
   language: string;
   generated_at: string;

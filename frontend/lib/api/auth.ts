@@ -34,14 +34,14 @@ export function logout(): Promise<void> {
 export function changePassword(body: {
   current_password: string;
   new_password: string;
-}): Promise<void> {
-  return apiJson<void>("/auth/change-password", { method: "POST", body });
+}): Promise<SessionUser> {
+  return apiJson<SessionUser>("/auth/change-password", { method: "POST", body });
 }
 
 export function mfaSetup(): Promise<{ otpauth_uri: string; secret: string }> {
   return apiJson("/auth/mfa/setup", { method: "POST" });
 }
 
-export function mfaVerify(body: { code: string }): Promise<void> {
-  return apiJson<void>("/auth/mfa/verify", { method: "POST", body });
+export function mfaVerify(body: { code: string }): Promise<SessionUser> {
+  return apiJson<SessionUser>("/auth/mfa/verify", { method: "POST", body });
 }

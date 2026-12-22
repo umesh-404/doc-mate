@@ -18,8 +18,10 @@ const HIGH_ALERT_PATTERNS: RegExp[] = [
   /\b(carbamazepine|phenytoin|lithium)\b/i,
 ];
 
-export function isHighAlertMedication(item: Pick<ClinicalItem, "kind" | "label" | "value">): boolean {
+export function isHighAlertMedication(item: Pick<ClinicalItem, "kind" | "label" | "value"> & { data?: ClinicalItem["data"] }): boolean {
   if (item.kind !== "medication") return false;
+  // The formulary match from the extraction layer is authoritative when present.
+  if (item.data?.formulary?.high_alert) return true;
   const text = `${item.label} ${item.value ?? ""}`;
   return HIGH_ALERT_PATTERNS.some((re) => re.test(text));
 }
@@ -34,9 +36,23 @@ export function confidenceBand(confidence: number | null | undefined): Confidenc
   return "low";
 }
 
-/** Items eligible for one-click bulk confirmation. */
+/** Two OCR engines read different text for this item. */
+export function readersDisagree(item: Pick<ClinicalItem, "data">): boolean {
+  return item.data?.ocr?.agreement === "disagree";
+}
+
+/**
+ * Items eligible for one-click bulk confirmation: high confidence, not a
+ * high-alert medicine, not a reader disagreement, not already reviewed.
+ */
 export function bulkConfirmable(items: readonly ClinicalItem[], decided: ReadonlySet<string>): ClinicalItem[] {
   return items.filter(
-    (i) => !i.verified && !decided.has(i.id) && confidenceBand(i.confidence) === "high" && !isHighAlertMedication(i),
+    (i) =>
+      !i.verified &&
+      (i.review_status ?? "pending") === "pending" &&
+      !decided.has(i.id) &&
+      confidenceBand(i.confidence) === "high" &&
+      !isHighAlertMedication(i) &&
+      !readersDisagree(i),
   );
 }

@@ -198,9 +198,24 @@ function normUnit(u: string | null | undefined): string {
 export interface RefRange {
   low?: number;
   high?: number;
-  /** Where the range came from; today always the built-in typical range. */
-  source: "typical";
+  /**
+   * "report": printed on the lab report (from the extraction layer).
+   * "typical": a typical adult range, from the server's lab-defaults table
+   * or this file; always labelled as not from the report.
+   */
+  source: "report" | "typical";
 }
+
+/** A server-supplied range (ClinicalItem.data.reference_range) as a RefRange. */
+export function rangeFromServer(r: ReferenceRangeIn | null | undefined): RefRange | null {
+  if (!r) return null;
+  const low = typeof r.low === "number" && Number.isFinite(r.low) ? r.low : undefined;
+  const high = typeof r.high === "number" && Number.isFinite(r.high) ? r.high : undefined;
+  if (low === undefined && high === undefined) return null;
+  return { low, high, source: r.source === "report" ? "report" : "typical" };
+}
+
+type ReferenceRangeIn = { low: number | null; high: number | null; source: "report" | "typical" };
 
 export function referenceRange(
   key: string,
@@ -220,7 +235,8 @@ export function referenceRange(
   return { low: def.low, high: def.high, source: "typical" };
 }
 
-export type Flag = "H" | "L" | null;
+/** H/L against the range; "A" is abnormal with no direction (report flag). */
+export type Flag = "H" | "L" | "A" | null;
 
 export function flagFor(value: number, range: RefRange | null): Flag {
   if (!range) return null;
@@ -243,6 +259,12 @@ export interface LabPoint {
   verified: boolean;
   documentId: string;
   flag: Flag;
+  /** The report's own flag, which wins over a computed one. */
+  serverFlag?: Flag;
+  /** The range printed on this point's report, if captured. */
+  reportRange?: RefRange | null;
+  page?: number | null;
+  bbox?: [number, number, number, number] | null;
 }
 
 export interface UnplottedObservation {
@@ -254,6 +276,9 @@ export interface UnplottedObservation {
   verified: boolean;
   documentId: string;
   reason: "no_date" | "not_numeric";
+  flag?: Flag;
+  page?: number | null;
+  bbox?: [number, number, number, number] | null;
 }
 
 export type Movement = "toward_range" | "away_from_range" | "within_range" | "stable" | "unknown";
@@ -318,7 +343,13 @@ export function buildLabSeries(
     if (item.kind !== "observation") continue;
     const parsed = parseObservationValue(item.value, item.unit);
     const date = toDate(item.date ?? null);
+    const data = item.data ?? null;
+    const serverFlag = toFlag(data?.flag);
+    const reportRange = rangeFromServer(data?.reference_range ?? null);
+    const extra = { page: data?.citation?.page ?? null, bbox: data?.citation?.bbox ?? null };
     const base = {
+      ...extra,
+      flag: serverFlag,
       itemId: item.id,
       label: item.label,
       rawValue: item.value ?? "",
@@ -344,6 +375,7 @@ export function buildLabSeries(
       }
       const [sys, dia] = parsed.values;
       const common = {
+        ...extra,
         itemId: item.id,
         date: item.date,
         time: date.getTime(),
@@ -355,9 +387,15 @@ export function buildLabSeries(
       continue;
     }
     const def = analyteDef(key);
+    // The server's value_num is the same number parsed once on the server;
+    // it is used only when the value passed the local checks above.
+    const serverNum = typeof data?.value_num === "number" && Number.isFinite(data.value_num) ? data.value_num : null;
     push(key, def?.label ?? item.label, unit, {
+      ...extra,
+      serverFlag,
+      reportRange,
       itemId: item.id,
-      value: parsed.value,
+      value: serverNum ?? parsed.value,
       comparator: parsed.comparator,
       date: item.date,
       time: date.getTime(),
@@ -369,7 +407,14 @@ export function buildLabSeries(
 
   const series: LabSeries[] = [];
   for (const g of groups.values()) {
-    const range = referenceRange(g.key, g.unit, opts.sex);
+    // The latest report's own range wins; otherwise the server's typical
+    // range for the latest point; otherwise the built-in typical range.
+    const sortedByTime = [...g.points].sort((a, b) => a.time - b.time);
+    const newest = sortedByTime[sortedByTime.length - 1];
+    const range =
+      (newest?.reportRange?.source === "report" ? newest.reportRange : null) ??
+      newest?.reportRange ??
+      referenceRange(g.key, g.unit, opts.sex);
     // Sort by time; drop exact duplicates (same date and value from the same
     // report extracted twice) but keep same-day repeats with different values.
     const seen = new Set<string>();
@@ -381,7 +426,7 @@ export function buildLabSeries(
         seen.add(k);
         return true;
       })
-      .map((p) => ({ ...p, flag: flagFor(p.value, range) }));
+      .map((p) => ({ ...p, flag: p.serverFlag ?? flagFor(p.value, p.reportRange ?? range) }));
     const latest = points[points.length - 1];
     if (!latest) continue;
     const previous = points.length > 1 ? (points[points.length - 2] ?? null) : null;
@@ -406,6 +451,10 @@ export function buildLabSeries(
     return b.latest.time - a.latest.time;
   });
   return { series, unplotted };
+}
+
+function toFlag(f: string | null | undefined): Flag {
+  return f === "H" || f === "L" || f === "A" ? f : null;
 }
 
 function round(n: number): number {
