@@ -1,23 +1,25 @@
-# Doc-mate — local development dependencies.
+# Doc-mate - local development dependencies.
 #
-# Brings up the two backing services the stack needs to run locally:
-#   - postgres : PostgreSQL 16 with the pgvector extension (relational data + embeddings)
-#   - minio    : S3-compatible object storage for raw uploaded files
-#   - createbuckets : one-shot job that creates the `docmate` bucket, then exits
+#   postgres : PostgreSQL 17 + pgvector (same image family as production)
+#   s3       : SeaweedFS "mini" single-process S3 server (Apache-2.0), creates
+#              the `docmate` bucket and an access key on first start
+#   clamav   : optional virus scanner (profile "scan"), same as production
 #
-# Usage (run from the repo root):
-#   docker compose -f infra/docker-compose.yml up -d      # start
-#   docker compose -f infra/docker-compose.yml down       # stop (keeps data)
-#   docker compose -f infra/docker-compose.yml down -v    # stop + wipe data volumes
+# Usage (from the repo root), or simply `make dev` / `scripts/dev.sh`:
+#   docker compose -f infra/docker-compose.yml up -d
+#   docker compose -f infra/docker-compose.yml --profile scan up -d   # + ClamAV
+#   docker compose -f infra/docker-compose.yml down        # stop (keeps data)
+#   docker compose -f infra/docker-compose.yml down -v     # stop + wipe data
 #
-# Credentials and ports are documented in infra/README.md and mirrored in the
-# repo-root .env.example. These defaults are for local development ONLY.
+# Ports are bound to 127.0.0.1 only. The S3 API stays on host port 9000 and
+# the dev keys keep their old values so existing backend/.env files work.
+# These credentials are for local development ONLY.
 
 name: docmate
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:1.0.0-pg17-trixie@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     container_name: docmate-postgres
     restart: unless-stopped
     environment:
@@ -25,12 +27,11 @@ services:
       POSTGRES_PASSWORD: docmate
       POSTGRES_DB: docmate
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - postgres-data:/var/lib/postgresql/data
-      # Scripts here run once, in alphabetical order, on first initialization of
-      # an empty data directory. This enables the pgvector extension on boot.
-      - ./postgres/init:/docker-entrypoint-initdb.d
+      # New volume name: a Postgres 16 data directory cannot be opened by 17.
+      - postgres17-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U docmate -d docmate"]
       interval: 5s
@@ -38,42 +39,32 @@ services:
       retries: 10
       start_period: 10s
 
-  minio:
-    image: minio/minio
-    container_name: docmate-minio
+  s3:
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    container_name: docmate-s3
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    # Admin UI stays on loopback inside the container; WebDAV is not needed.
+    command: ["mini", "-dir=/data", "-webdav=false", "-admin.allowInsecureBind=false"]
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_BUCKET: docmate
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # web console
+      - "127.0.0.1:9000:8333"   # S3 API (S3_ENDPOINT=http://localhost:9000)
     volumes:
-      - minio-data:/data
-    # No healthcheck here to avoid false "unhealthy" states across image versions
-    # (tooling shipped in the image varies). The createbuckets job below waits for
-    # MinIO with its own retry loop, which is the readiness gate that matters.
+      - s3-data:/data
 
-  # One-shot init job: waits for MinIO, then ensures the `docmate` bucket exists.
-  # Idempotent — safe to run repeatedly; exits 0 once the bucket is present.
-  createbuckets:
-    image: minio/mc
-    container_name: docmate-createbuckets
-    depends_on:
-      minio:
-        condition: service_started
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 minioadmin minioadmin; do
-        echo 'waiting for minio...'; sleep 2;
-      done;
-      mc mb --ignore-existing local/docmate;
-      mc anonymous set none local/docmate;
-      echo 'bucket ready: docmate';
-      exit 0;
-      "
+  clamav:
+    profiles: ["scan"]
+    image: clamav/clamav:1.5.5-debian13-slim@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4
+    container_name: docmate-clamav
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3310"   # CLAMAV_HOST=localhost CLAMAV_PORT=3310
+    volumes:
+      - clamav-data:/var/lib/clamav
 
 volumes:
-  postgres-data:
-  minio-data:
+  postgres17-data:
+  s3-data:
+  clamav-data:

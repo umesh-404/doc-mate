@@ -1,81 +1,75 @@
 # infra — local development services
 
-One command brings up everything the Doc-mate backend needs to run locally:
-**PostgreSQL (with pgvector)** for relational data + embeddings, and **MinIO**
-(S3-compatible object storage) for raw uploaded files.
+`infra/docker-compose.yml` runs the backing services the backend needs on your
+machine. The API and the web app run natively (hot reload); see
+[`../docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md). The quickest start is
+`make dev` (Linux/macOS) or `.\dev.ps1` (Windows), which use this file.
 
-These are development defaults only — do not reuse these credentials anywhere real.
+These are development defaults only. Production runs a different, hardened
+stack: [`../deploy/compose.prod.yml`](../deploy/compose.prod.yml).
 
 ## Services
 
-| Service         | Image                    | What it is                                             | Ports        |
-|-----------------|--------------------------|--------------------------------------------------------|--------------|
-| `postgres`      | `pgvector/pgvector:pg16` | Postgres 16 + `pgvector` (relational data + vectors)   | `5432`       |
-| `minio`         | `minio/minio`            | S3-compatible object storage for raw uploads           | `9000`, `9001` |
-| `createbuckets` | `minio/mc`               | One-shot job: creates the `docmate` bucket, then exits | —            |
+| Service    | Image                                   | What it is                                     | Host port |
+|------------|-----------------------------------------|------------------------------------------------|-----------|
+| `postgres` | `pgvector/pgvector:1.0.0-pg17-trixie`   | Postgres 17 + pgvector (same family as prod)   | `127.0.0.1:5432` |
+| `s3`       | `chrislusf/seaweedfs:4.59` (`weed mini`) | S3-compatible object storage for uploads       | `127.0.0.1:9000` |
+| `clamav`   | `clamav/clamav:1.5.5-debian13-slim`     | Virus scanner, optional (`--profile scan`)     | `127.0.0.1:3310` |
 
-- **Postgres port** `5432` — S3 API is not here; this is the database.
-- **MinIO S3 API** `9000` — what the backend talks to (`S3_ENDPOINT`).
-- **MinIO console** `9001` — web UI at <http://localhost:9001>.
+All images are pinned by digest. Ports bind to loopback only.
+
+MinIO was replaced by SeaweedFS: the MinIO community edition lost its admin
+console in early 2025, stopped publishing Docker images and binaries in
+October 2025 and went into maintenance mode in December 2025. SeaweedFS is
+Apache-2.0 and its single-process `mini` mode creates the bucket and access key
+from environment variables on first start, so no init container is needed.
+The S3 API stays on port 9000 and the dev keys keep their old values, so
+existing `backend/.env` files keep working.
 
 ## Credentials (local dev only)
 
-| Service       | User         | Password     | Database / Bucket |
-|---------------|--------------|--------------|-------------------|
-| Postgres      | `docmate`    | `docmate`    | `docmate`         |
-| MinIO         | `minioadmin` | `minioadmin` | bucket `docmate`  |
-
-Connection string used by the backend:
+| Service  | User / key   | Password / secret | Database / bucket |
+|----------|--------------|-------------------|-------------------|
+| Postgres | `docmate`    | `docmate`         | `docmate`         |
+| S3       | `minioadmin` | `minioadmin`      | bucket `docmate`  |
 
 ```
 DATABASE_URL=postgresql+psycopg://docmate:docmate@localhost:5432/docmate
+S3_ENDPOINT=http://localhost:9000
 ```
+
+To scan uploads locally, start ClamAV and set `CLAMAV_HOST=localhost`,
+`CLAMAV_PORT=3310` in `backend/.env`; otherwise leave `UPLOAD_SCAN=off`.
 
 ## Start / stop
 
-Run from the **repository root** (paths in the compose file are relative to `infra/`,
-but `-f` lets you invoke it from anywhere):
-
 ```bash
-# start in the background
-docker compose -f infra/docker-compose.yml up -d
-
-# view status / logs
-docker compose -f infra/docker-compose.yml ps
-docker compose -f infra/docker-compose.yml logs -f
-
-# stop (data is preserved in named volumes)
-docker compose -f infra/docker-compose.yml down
-
-# stop AND delete all data (fresh start — re-runs the pgvector init script)
-docker compose -f infra/docker-compose.yml down -v
+docker compose -f infra/docker-compose.yml up -d                  # start
+docker compose -f infra/docker-compose.yml --profile scan up -d   # start with ClamAV
+docker compose -f infra/docker-compose.yml ps                     # status
+docker compose -f infra/docker-compose.yml logs -f s3             # logs
+docker compose -f infra/docker-compose.yml down                   # stop, keep data
+docker compose -f infra/docker-compose.yml down -v                # stop, DELETE data
 ```
 
-## How initialization works
+## Upgrading from the Postgres 16 setup
 
-- **pgvector**: `postgres/init/01-extensions.sql` is mounted into
-  `/docker-entrypoint-initdb.d`. Postgres runs it **once**, on the first boot of an
-  empty data directory, so the `vector` extension is ready before the app connects.
-  If you change that script, run `down -v` to re-trigger it.
-- **Bucket**: the `createbuckets` job waits for MinIO, then runs
-  `mc mb --ignore-existing local/docmate`. It is idempotent — it succeeds whether or
-  not the bucket already exists, then exits. Seeing it in an `Exited (0)` state is
-  the expected, healthy outcome.
+The database volume is now `docmate_postgres17-data`; a Postgres 16 data
+directory cannot be opened by 17. The old `docmate_postgres-data` and
+`docmate_minio-data` volumes are left untouched. Re-seed with `make dev-seed`
+(or `.\dev.ps1 -Seed`), then remove the old volumes when you no longer need
+them: `docker volume rm docmate_postgres-data docmate_minio-data`.
 
-## Verify it's working
+## Verify
 
 ```bash
-# Postgres reachable and pgvector present
-docker exec -it docmate-postgres psql -U docmate -d docmate -c "SELECT extname FROM pg_extension WHERE extname = 'vector';"
+docker exec -it docmate-postgres psql -U docmate -d docmate \
+  -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';"
 
-# MinIO bucket exists (open the console and sign in with minioadmin / minioadmin)
-open http://localhost:9001
+# Bucket exists (any S3 client; with the AWS CLI:)
+AWS_ACCESS_KEY_ID=minioadmin AWS_SECRET_ACCESS_KEY=minioadmin \
+  aws --endpoint-url http://localhost:9000 s3 ls
 ```
 
-## Notes
-
-- The compose file only provisions **backing services**. The FastAPI backend and
-  Next.js frontend are run directly on your machine during development — see
-  [`../docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md) for the full stack quickstart.
-- Data lives in named Docker volumes (`docmate_postgres-data`, `docmate_minio-data`),
-  not in the repo, so it survives `down` but is removed by `down -v`.
+`postgres/init/01-extensions.sql` runs once on the first start of an empty data
+directory and enables `vector`. Change it, then `down -v`, to re-run it.
