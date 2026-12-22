@@ -3,7 +3,8 @@
 This covers the hospital model (facilities, departments, staff assignments),
 patient identity (UHID and the duplicate check), OPD visits and the department
 token queue, document-processing jobs, and clinical-item review. Auth and admin
-endpoints are documented in `auth-admin.md`. Document files, observations,
+endpoints are documented in `auth-admin.md`; data-principal requests, the
+consent notice, retention and incidents in `compliance.md`. Document files, observations,
 patient search, summary feedback and the public waiting-room display are in
 `clinical.md`.
 

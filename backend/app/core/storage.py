@@ -108,10 +108,10 @@ def open_object(key: str) -> ObjectStream:
 def delete_object(key: str) -> None:
     """Delete ``key`` from the bucket. A key that is already gone is fine.
 
-    S3 ``DeleteObject`` succeeds for a missing key; MinIO and R2 behave the
-    same. On a versioned bucket this only adds a delete marker: retention
-    purges need the bucket unversioned, or a lifecycle rule that expires
-    non-current versions (docs/COMPLIANCE.md).
+    A "no such key" error is swallowed, so the purge is idempotent. On a
+    versioning-enabled bucket S3 only adds a delete marker (AWS S3 user
+    guide, "Working with delete markers"): the bucket needs a lifecycle rule
+    with NoncurrentVersionExpiration for the bytes to go (docs/COMPLIANCE.md).
     """
     try:
         get_s3_client().delete_object(Bucket=settings.s3_bucket, Key=key)

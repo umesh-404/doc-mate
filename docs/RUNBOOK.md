@@ -282,14 +282,30 @@ egress IPs permanently with a `crowdsecurity/whitelists`-style parser file in
 Applies to any suspected unauthorised access, data leak, ransomware, account
 compromise, defacement, or attack on servers, databases or applications.
 
-**Clocks start when the incident is noticed.**
+**Clocks start when the incident is noticed.** Record that time as
+`detected_at` in **Admin, Incidents** at once: the screen computes every
+deadline below and keeps the incident on the *Notifications due* list until
+each report is recorded. If the application itself is down, keep the record
+on paper and enter it afterwards with the original time.
 
 | Deadline | Obligation |
 |---|---|
-| T + 0 | Open an incident record (time noticed, who, what). Call the service owner and the DPO. |
-| **T + 6 h** | **Report to CERT-In** (CERT-In Directions of 28 April 2022 under section 70B(6) of the IT Act, direction (ii)) for reportable incidents, using CERT-In's incident reporting form, by e-mail to incident@cert-in.org.in (check cert-in.org.in for the current address and form). Report what is known; follow up later. Also inform the hospital and the state health department as the contract requires. |
-| Without delay | **DPDP:** inform each affected data principal (what happened, likely consequences, what is being done, what they can do, contact) and give the Data Protection Board an initial intimation. |
-| **T + 72 h** | **DPDP:** detailed report to the Data Protection Board (facts, circumstances, reasons, mitigation, findings about who caused it, remedial measures, the notices sent to data principals). Section 8(6) of the DPDP Act and Rule 7 of the DPDP Rules 2025, in force from 13 May 2027; follow it now as practice. The Board can extend this on written request. |
+| T + 0 | Open an incident record (time noticed, who, what, CERT-In category). Call the service owner and the DPO / grievance officer. |
+| **T + 6 h** | **Report to CERT-In** (CERT-In Directions of 28 April 2022 under section 70B(6) of the IT Act, direction (ii)) for incidents of the types in Annexure I of the Directions, using CERT-In's incident reporting form. Report what is known; follow up later. Record the time and CERT-In's reference in the incident. Also inform the hospital and the state health department as the contract requires. |
+| Without delay | **DPDP** (personal-data breach only): give the Data Protection Board an initial intimation (nature, extent, timing, location, likely impact) and inform each affected data principal (what happened, likely consequences, what is being done, what they can do, contact). |
+| **T + 72 h** | **DPDP:** detailed report to the Data Protection Board (updated facts, circumstances and reasons, mitigation, findings about who caused it, remedial measures, the notices sent to data principals). Section 8(6) of the DPDP Act and Rule 7 of the DPDP Rules 2025, in force from 13 May 2027; follow it now as practice. The Board can extend this on written request. |
+
+**Contacts** (checked on 22 December 2026 through secondary sources; the
+official sites were not reachable from the build environment, so confirm on
+cert-in.org.in and dpbi.gov.in when filling section 1):
+
+| Body | How to report | Status |
+|---|---|---|
+| CERT-In incident response | e-mail **incident@cert-in.org.in**; phone **1800-11-4949** (toll-free); fax 1800-11-6969 (an older form gives +91-11-24368546); reporting form and current details at https://www.cert-in.org.in | E-mail and phone agree across sources; fax unconfirmed |
+| Data Protection Board of India | https://www.dpbi.gov.in (intimation and report as the Board prescribes) | Address confirmed; check whether online intimation is open |
+| Hospital DPO / grievance officer | as configured in `GRIEVANCE_OFFICER_*` and section 1 | hospital to fill |
+
+See [COMPLIANCE.md](COMPLIANCE.md) for the sources behind these deadlines.
 
 Who is the data fiduciary (the hospital/state, or Doc-mate) decides who files
 the DPDP notices; Doc-mate as a processor must inform the fiduciary
@@ -311,7 +327,9 @@ Steps:
    revoke sessions (rotate `JWT_SECRET`); rotate any exposed secrets (section 7);
    disable compromised accounts; if necessary stop public traffic
    (`dc stop caddy`) while keeping admin access via Tailscale.
-4. **Notify** as in the table above. Keep copies of everything sent.
+4. **Notify** as in the table above. Keep copies of everything sent, and
+   record each report (time, reference) on the incident so it leaves the
+   *Notifications due* list.
 5. **Eradicate and recover.** Rebuild from known-good images (redeploy a
    signed SHA); if the host is suspect, provision a new VPS and restore
    (section 5); restore data with PITR if it was altered.
@@ -350,14 +368,29 @@ Steps:
 
 ## 10. Data lifecycle
 
-- Retention per data class: clinical records per the hospital/state policy
-  (set the bucket lifecycle and database purge jobs to match); operational
-  logs 400 days; audit logs per policy, never shorter than clinical records
-  they refer to; backups as in section 5.
-- Erasure requests: handled in the application by authorised staff; backups
-  age out on their retention (document this in the privacy notice).
-- Export: FHIR export from the application.
-- Decommissioning a hospital tenant: export data for the hospital, delete its
+Details and legal sources: [COMPLIANCE.md](COMPLIANCE.md).
+
+- **Retention** is configured per class (`RETENTION_OPD_YEARS`,
+  `RETENTION_DOCUMENT_YEARS`, `RETENTION_AUDIT_DAYS`, never under 365,
+  `RETENTION_APP_LOG_DAYS`, never under 180). Operational logs: 400 days in
+  OpenObserve. Backups: section 5.
+- **Retention job.** `docmate.retention_purge` runs daily at 02:17 on the
+  maintenance queue. Check it: **Admin, Retention** (dry-run preview) or
+  `dc exec api python -m app.cli retention --dry-run`. It hard-purges
+  restricted records past `retention_until` (files first; a failed file
+  delete leaves the record for the next run), and archives and checkpoints
+  audit rows past their period. Never delete audit rows by hand: the
+  database refuses it, and the chain would no longer verify.
+- **After any restore**, run `python -m app.cli retention` before reopening
+  the service, so records purged since the backup are purged again.
+- **Bucket lifecycle.** The documents bucket is versioned: a delete only adds
+  a delete marker. Keep a lifecycle rule that expires non-current versions,
+  and one on `deleted/` in the offsite bucket, within the backup retention.
+- **Erasure requests** are logged by reception and decided by the grievance
+  officer in **Admin, Data requests**. The record is restricted at once and
+  purged at the end of retention; a legal hold stops the purge.
+- **Export**: access-request export (JSON or print) and FHIR export.
+- **Decommissioning a hospital tenant:** export data for the hospital, delete its
   objects and rows, let backups expire (or delete the repos), destroy the LUKS
   key slot (`cryptsetup erase`) when the whole server is retired, and issue a
   signed certificate of deletion.
@@ -374,4 +407,7 @@ Keep these current in a shared, access-controlled folder:
 - Patch records (`/var/log/apt/history.log`, image release history).
 - NTP configuration (`/etc/chrony/chrony.conf`, `chronyc sources` output).
 - Log retention proof (OpenObserve retention setting, oldest available log).
-- Incident register and CERT-In / DPB correspondence.
+- Incident register (Admin, Incidents) and CERT-In / DPB correspondence.
+- Data-request register (Admin, Data requests), audit checkpoints and
+  archived audit ranges (`audit-archive/` in the documents bucket).
+- Approved consent notice versions in each language, with the translator's sign-off.
