@@ -83,7 +83,9 @@ def _postgres_engine():
 def _truncate(engine) -> None:
     # audit_logs is append-only (a trigger refuses TRUNCATE), like in the
     # security suite; tests only look at rows they wrote themselves.
-    names = [t.name for t in Base.metadata.sorted_tables if t.name != "audit_logs"]
+    names = [
+        t.name for t in Base.metadata.sorted_tables if t.name not in ("audit_logs", "audit_checkpoints")
+    ]
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE " + ", ".join(names) + " CASCADE"))
         conn.execute(

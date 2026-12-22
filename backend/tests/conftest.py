@@ -6,7 +6,8 @@ The full application (``app.main.app``) runs against either:
 * real Postgres + pgvector when ``TEST_DATABASE_URL`` is set. The schema is then
   built by ``alembic upgrade head`` once per session, so migration 0004 (enum
   values, hash-chain back-fill, append-only trigger) is exercised too. Between
-  tests every table except the append-only ``audit_logs`` is emptied; audit
+  tests every table except the append-only ``audit_logs`` (and its
+  ``audit_checkpoints``) is emptied; audit
   assertions therefore look only at rows written after the test started.
 """
 
@@ -88,7 +89,7 @@ def engine(_pg_engine):
             tables = conn.execute(
                 text(
                     "SELECT tablename FROM pg_tables WHERE schemaname='public' "
-                    "AND tablename NOT IN ('audit_logs', 'alembic_version')"
+                    "AND tablename NOT IN ('audit_logs', 'audit_checkpoints', 'alembic_version')"
                 )
             ).scalars().all()
             if tables:

@@ -165,6 +165,18 @@ class Patient(TimestampMixin, Base):
         nullable=True,
     )
     uhid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Data-principal erasure (migration 0008, app/governance/erasure.py). A
+    # restricted record is kept only for mandatory medical-record retention:
+    # it is hidden from every clinical view and hard-purged once
+    # ``retention_until`` has passed, unless ``legal_hold`` is set.
+    restricted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    restriction_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    retention_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    legal_hold: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
 
     encounters: Mapped[list["Encounter"]] = relationship(
         back_populates="patient", cascade="all, delete-orphan"
@@ -493,6 +505,19 @@ class AuditAction(str, enum.Enum):
     display_token_create = "display_token_create"
     display_token_revoke = "display_token_revoke"
     list_display_tokens = "list_display_tokens"
+    # Data-principal rights, retention and breach handling (0008)
+    data_request_create = "data_request_create"
+    data_request_update = "data_request_update"
+    view_data_request = "view_data_request"
+    data_export = "data_export"
+    data_erasure = "data_erasure"
+    retention_purge = "retention_purge"
+    audit_purge = "audit_purge"
+    view_retention = "view_retention"
+    incident_create = "incident_create"
+    incident_update = "incident_update"
+    view_incident = "view_incident"
+    view_consent_notice = "view_consent_notice"
 
 
 class Consent(TimestampMixin, Base):
@@ -536,6 +561,15 @@ class Consent(TimestampMixin, Base):
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Notice shown when consent was given (DPDP Rules, rule 3; migration 0008).
+    notice_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    notice_language: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Itemised purpose codes from app.governance.notice.PURPOSES.
+    purposes: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    # self | parent | guardian | nominee (children and persons with disability).
+    consenting_party: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Where the withdrawal was taken (desk | doctor | phone | other).
+    withdrawal_channel: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class AuditLog(TimestampMixin, Base):

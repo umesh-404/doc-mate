@@ -127,6 +127,36 @@ class Settings(BaseSettings):
     #   "off"                  — skip the check entirely (no audit row).
     consent_enforcement: str = "audit_only"
 
+    # Data-principal rights, retention, breach (docs/COMPLIANCE.md) ----------
+    # Response window for access/correction/erasure/nomination requests. The
+    # DPDP Rules set no number for these; grievances use the Rule 14(3)
+    # outer limit of 90 days, which this value may not exceed.
+    data_request_due_days: int = 30
+    grievance_due_days: int = 90
+    # Grievance officer / DPO contact printed on consent notices and exports.
+    grievance_officer_name: str = "Grievance Officer"
+    grievance_officer_email: str = ""
+    grievance_officer_phone: str = ""
+    # Version label of the consent notice text in app/governance/notice.py.
+    consent_notice_version: str = "2026-12"
+    # Medical-record retention, counted from the patient's last contact.
+    # 3 years is the IMC Regulations 2002 reg. 1.3.1 minimum; states, NABH
+    # and medico-legal cases often require longer (set it per hospital).
+    retention_opd_years: int = 3
+    retention_document_years: int = 3
+    # Audit-trail retention. Never below 365 days (DPDP Rules 6 and 8(3);
+    # also covers the CERT-In 180-day log rule).
+    retention_audit_days: int = 1461
+    # Application logs live in the log shipper, not in the database; this
+    # is the value the deployment must configure there (minimum 180 days).
+    retention_app_log_days: int = 180
+    # Hard purge also deletes inactive, never-restricted patients past
+    # retention. Off by default: destroying medical records is a decision
+    # for the hospital's records committee, not a default.
+    retention_purge_inactive: bool = False
+    # Write purged audit rows to object storage (JSONL) before deleting them.
+    audit_archive_before_purge: bool = True
+
     # Job queue and workers (app.workers.settings reads these) --------------
     # Jobs one worker process runs at once (minimum 1).
     worker_concurrency: int = 2
