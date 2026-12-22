@@ -12,7 +12,7 @@ Day-to-day operations, alerts, backups, restore and incident response are in
 ## Architecture
 
 ```
-Internet ──443/80──► Caddy (TLS, HSTS/CSP, CrowdSec AppSec, rate limits)
+Internet ──443/80──► Caddy (TLS, HSTS, CrowdSec AppSec, rate limits; page CSP from web)
                        ├─ /api/*  ─► api (FastAPI, uvicorn)     ─┐
                        └─ /*      ─► web (Next.js standalone)    │ data network (internal)
                                                                  ├─► postgres 17 + pgvector

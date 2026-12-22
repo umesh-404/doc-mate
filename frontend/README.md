@@ -37,14 +37,21 @@ same-origin `/api/*`.
 ## Production
 
 `npm run build`, then run `.next/standalone/server.js` with `.next/static` and
-`public/` copied next to it. Security headers (CSP, HSTS) are set by Caddy.
+`public/` copied next to it. HSTS and the other edge headers are set by Caddy.
+The Content-Security-Policy of every page is set here, by `proxy.ts`, with a
+fresh script nonce per request (`lib/csp.ts`; no `'unsafe-inline'` script).
+Caddy adds a stricter default only to responses that have no CSP (static
+files). Every route is dynamically rendered already (the root layout reads
+cookies), so the nonce costs no static optimisation. `tests/e2e/csp.spec.ts`
+checks the policy in Chromium.
 
 ## Structure
 
 - `app/` routes: `/login`, `(app)/account/{password,mfa}`, `(app)/reception/*`,
   `(app)/doctor/*`, `(app)/admin/*`, public `/display/[token]` (waiting-room
   TV); `/design-system` in development only.
-- `proxy.ts` coarse route protection on session cookies; `(app)/layout.tsx`
+- `proxy.ts` coarse route protection on session cookies and the per-request
+  CSP nonce; `(app)/layout.tsx`
   verifies the session with the API.
 - `lib/api/*` typed client, one module per API area. If the API is older
   than the frontend (a route answers 404 `not_found_route`), the screen says

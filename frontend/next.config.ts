@@ -9,7 +9,8 @@ import type { NextConfig } from "next";
  *   prefix), so one build serves every environment and auth cookies stay
  *   first-party. In local development, set `API_PROXY_TARGET` (for example
  *   http://localhost:8000) and Next rewrites `/api/*` to it instead.
- * - Security headers (CSP, HSTS, frame-ancestors) are set by Caddy, not here.
+ * - HSTS and the other edge headers are set by Caddy. The page CSP, with a
+ *   per-request script nonce, is set by proxy.ts (lib/csp.ts).
  */
 const apiProxyTarget = process.env.API_PROXY_TARGET?.replace(/\/$/, "");
 

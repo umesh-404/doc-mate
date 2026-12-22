@@ -165,14 +165,16 @@
 			request_body {
 				max_size 1MB
 			}
-			# Default CSP for the Next.js app. `object-src blob:` lets the
-			# source viewer show a fetched PDF (components/clinical/DocumentFile
-			# embeds a same-origin blob: URL in <object>); only same-origin
-			# script can mint blob: URLs. Next's inline bootstrap scripts
-			# need 'unsafe-inline' unless the app sets a per-request nonce. When
-			# the frontend sends its own nonce-based Content-Security-Policy,
-			# this default is skipped (the `?` prefix only sets a missing header).
-			header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+			# The Next.js app owns the CSP of its pages: frontend/proxy.ts sets
+			# a per-request nonce policy (frontend/lib/csp.ts) with no
+			# 'unsafe-inline' script. The `?` prefix writes this default only
+			# when the upstream response has no CSP, so a page never carries
+			# two policies. It covers what the proxy does not see (public/
+			# files such as offline.html and sw.js, /_next/static) and fails
+			# closed: an HTML page that somehow lacks the nonce policy cannot
+			# run its inline bootstrap script. Inline styles stay allowed for
+			# offline.html's <style>.
+			header ?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 			reverse_proxy {
 				dynamic a {
 					name web

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { buildCsp, newNonce } from "@/lib/csp";
 
 /**
  * Coarse server-side route protection (Next 16 "proxy", formerly middleware).
@@ -11,6 +12,10 @@ import { NextResponse, type NextRequest } from "next/server";
  *   verifies every request; the (app) layout verifies the session again by
  *   calling /auth/me.
  * - /design-system exists only in development.
+ * - Every response it handles carries the nonce-based Content-Security-Policy
+ *   (lib/csp.ts). Next reads the nonce from the request's CSP header and
+ *   applies it to its scripts. Caddy only adds a default CSP to responses
+ *   that have none (static files), so each response has exactly one policy.
  */
 
 const PROTECTED = ["/reception", "/doctor", "/admin", "/account"];
@@ -35,11 +40,22 @@ function homeFor(role: string | null): string {
   return "/login";
 }
 
+function withCsp(response: NextResponse, csp: string): NextResponse {
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const nonce = newNonce();
+  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV === "development" });
+  const headers = new Headers(request.headers);
+  headers.set("x-dm-path", `${pathname}${search}`);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
 
   if (pathname.startsWith("/design-system") && process.env.NODE_ENV === "production") {
-    return NextResponse.rewrite(new URL("/not-found-page", request.url));
+    return withCsp(NextResponse.rewrite(new URL("/not-found-page", request.url), { request: { headers } }), csp);
   }
 
   const access = request.cookies.get("dm_access")?.value;
@@ -49,20 +65,18 @@ export function proxy(request: NextRequest) {
   if (isProtected && !hasSession) {
     const url = new URL("/login", request.url);
     url.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(url);
+    return withCsp(NextResponse.redirect(url), csp);
   }
 
   if (isProtected && access && !pathname.startsWith("/account")) {
     const role = roleFromJwt(access);
     const area = `/${pathname.split("/")[1]}`;
     if (role && homeFor(role) !== area && homeFor(role) !== "/login") {
-      return NextResponse.redirect(new URL(homeFor(role), request.url));
+      return withCsp(NextResponse.redirect(new URL(homeFor(role), request.url)), csp);
     }
   }
 
-  const headers = new Headers(request.headers);
-  headers.set("x-dm-path", `${pathname}${search}`);
-  return NextResponse.next({ request: { headers } });
+  return withCsp(NextResponse.next({ request: { headers } }), csp);
 }
 
 export const config = {
