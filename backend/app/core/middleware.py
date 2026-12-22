@@ -219,14 +219,19 @@ class CSRFMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] != "http"
-            or scope.get("method") in SAFE_METHODS
-            or scope.get("path") in self.EXEMPT_PATHS
-        ):
+        if scope["type"] != "http" or scope.get("method") in SAFE_METHODS:
             await self.app(scope, receive, send)
             return
         headers = _headers(scope)
+        if scope.get("path") in self.EXEMPT_PATHS:
+            # No session exists yet, so there is no token to check. The login
+            # route also accepts a form post, which a page on another site can
+            # send, so refuse a browser request from another site (login CSRF).
+            if not _login_origin_ok(headers):
+                await _send_json(send, 403, _CSRF_FAILED)
+                return
+            await self.app(scope, receive, send)
+            return
         if headers.get("authorization", "").lower().startswith("bearer "):
             await self.app(scope, receive, send)
             return
@@ -241,13 +246,33 @@ class CSRFMiddleware:
             sid = _session_id_from_cookies(cookies)
             ok = csrf_token_valid(sent, sid)
         if not ok:
-            await _send_json(
-                send,
-                403,
-                {"detail": {"code": "csrf_failed", "message": "Missing or invalid CSRF token"}},
-            )
+            await _send_json(send, 403, _CSRF_FAILED)
             return
         await self.app(scope, receive, send)
+
+
+def _login_origin_ok(headers: dict[str, str]) -> bool:
+    """May this request sign in? (OWASP CSRF cheat sheet: Fetch Metadata and
+    standard-header checks.)
+
+    * An ``Origin`` listed in ``CORS_ORIGINS`` is ours.
+    * ``Sec-Fetch-Site: same-origin`` is set by the browser itself (page
+      script cannot forge it), so a same-origin call through a dev proxy
+      whose origin is not listed still works.
+    * Scripts and API clients send neither header and are unaffected.
+    * Anything else that names an origin, or says ``cross-site`` /
+      ``same-site``, is refused.
+    """
+    origin = headers.get("origin")
+    site = headers.get("sec-fetch-site")
+    if origin is not None and origin in settings.cors_origins_list:
+        return True
+    if site == "same-origin":
+        return True
+    return origin is None and site in (None, "none")
+
+
+_CSRF_FAILED = {"detail": {"code": "csrf_failed", "message": "Missing or invalid CSRF token"}}
 
 
 def _const_eq(a: str, b: str) -> bool:
