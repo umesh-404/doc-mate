@@ -1,5 +1,5 @@
-import { QueueView } from "@/components/screens/QueueView";
+import { ReceptionQueue } from "@/components/screens/QueueView";
 
 export default function ReceptionHome() {
-  return <QueueView mode="reception" />;
+  return <ReceptionQueue />;
 }
