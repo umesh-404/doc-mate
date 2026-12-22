@@ -25,3 +25,21 @@ pymupdf>=1.24,<2.0
 
 # Test runner.
 pytest>=8.2,<9.0
+
+# --- Security hardening (backend-security) ---------------------------------
+# Depends(scope="function") (audit written before the response is sent) needs 0.121+.
+fastapi>=0.121,<1.0
+# Argon2id password hashing with transparent bcrypt upgrade (passlib is unmaintained).
+pwdlib[argon2,bcrypt]>=0.4,<0.5
+# TOTP MFA (RFC 6238).
+pyotp>=2.9,<3.0
+# Fernet encryption of TOTP secrets at rest.
+cryptography>=46,<52
+# Rate-limit window parsing and the in-process backend.
+limits>=5.0,<6.0
+# Structured JSON logging with redaction.
+structlog>=25.1,<27.0
+# ClamAV (clamd INSTREAM) client for upload scanning.
+clamav-client>=0.7,<0.8
+# Test client transport for FastAPI's TestClient.
+httpx>=0.27,<1.0
