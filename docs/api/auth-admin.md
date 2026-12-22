@@ -58,9 +58,13 @@ Every unsafe method (POST/PUT/PATCH/DELETE) that is authenticated by cookie
 must send `X-CSRF-Token` equal to the `dm_csrf` cookie. The token is
 `nonce.HMAC(JWT_SECRET, sid.nonce)`, so a token planted from another session
 does not validate. Requests carrying a Bearer header are exempt, because
-browsers never attach that header on their own. `/auth/login` is exempt
-because no session exists yet; SameSite=Lax and the JSON content type
-protect it. A failed check returns 403 `csrf_failed`.
+browsers never attach that header on their own. `/auth/login` has no token
+to check because no session exists yet. It also accepts an OAuth2 form post,
+which another site can send, so it refuses a browser request from another
+site (login CSRF): an `Origin` must be listed in `CORS_ORIGINS`, or the
+browser must send `Sec-Fetch-Site: same-origin`. Requests with neither
+header (scripts, API clients) are unaffected. A failed check returns 403
+`csrf_failed`.
 
 ## Endpoints
 
@@ -146,7 +150,7 @@ defined in `app/core/authz.py`:
 | `summary.read`          |   | ✓ |   | `GET /patients/{id}/summary`. Clinical content. |
 | `summary.translate`     |   | ✓ |   | `GET .../summary/translated`, `.../summary/plain`. |
 | `summary.evaluate`      |   | ✓ |   | Summary evaluation endpoints. |
-| `evaluation.benchmark`  |   | ✓ |   | `GET /evaluation/benchmark`. |
+| `evaluation.benchmark`  |   | ✓ |   | `GET /evaluation/benchmark`. Patients of the caller's facilities only; rate-limited by `RATE_LIMIT_LLM`. |
 | `clinical.interactions` |   | ✓ |   | `GET /patients/{id}/interactions`. |
 | `clinical.codes`        |   | ✓ |   | `GET /patients/{id}/codes`. |
 | `clinical.observations` | ✓ | ✓ |   | `GET /patients/{id}/observations`. Lab and vital series for charts; reception checks what arrived. Consent scope `full_record`. |
@@ -154,7 +158,7 @@ defined in `app/core/authz.py`:
 | `feedback.read`         |   |   | ✓ | `GET /admin/feedback`. Quality oversight: counts and codes only, no patient identity and no free-text notes. |
 | `coding.search`         | ✓ | ✓ |   | `GET /coding/search`. Terminology lookup with no PHI. |
 | `fhir.export`           |   | ✓ |   | `GET /patients/{id}/fhir`. Full-record export; reception may not export. |
-| `abha.lookup`           | ✓ | ✓ |   | `GET /abha/lookup`. Registration de-duplication. Rate-limited per user and audited with the matched patient. Admin gets 403, so no name leaks to a non-clinical role. |
+| `abha.lookup`           | ✓ | ✓ |   | `GET /abha/lookup`. Registration de-duplication. Rate-limited per user and audited with the matched patient. Only patients of the caller's facilities are matched; any other id gets the mock identity. Admin gets 403, so no name leaks to a non-clinical role. |
 | `consent.read`          | ✓ | ✓ |   | `GET /patients/{id}/consent`. Reception may see the status so it can ask. |
 | `consent.grant`         |   | ✓ |   | `POST /patients/{id}/consent`. Recorded by the clinician, not the desk. |
 | `consent.revoke`        |   | ✓ |   | `DELETE /patients/{id}/consent`. |
@@ -247,7 +251,7 @@ store itself fails, it fails open, and the failure is logged.
 | `RATE_LIMIT_LOGIN_IP`| `60/minute` | per client IP on `/auth/login`; set higher than the per-account limit because a whole OPD can share one NAT address |
 | `RATE_LIMIT_REFRESH` | `30/minute` | per IP on `/auth/refresh` |
 | `RATE_LIMIT_MFA`     | `5/minute`  | per account or user on TOTP login, `/auth/mfa/setup`, `/auth/mfa/verify` and `/auth/mfa/disable` |
-| `RATE_LIMIT_LLM`     | `20/minute` | per user on summary generation, translation, record search, consult capture and transcription |
+| `RATE_LIMIT_LLM`     | `20/minute` | per user on summary generation, translation, record search, consult capture, transcription and the evaluation benchmark |
 | `RATE_LIMIT_LOOKUP`  | `30/minute` | per user on `/abha/lookup` |
 | `RATE_LIMIT_DISPLAY` | `120/minute` | per client IP on the public `GET /display/{token}` (a screen polling every 5 s uses 12) |
 

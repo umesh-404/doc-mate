@@ -141,7 +141,7 @@ A visit is one patient registration for a department on one day.
 | `GET /visits/{visit_id}` | staff | One visit |
 | `POST /visits/{visit_id}/status` | staff (doctor for `in_consult` and `done`) | Change status. Body: `{status, reason?}` (`reason` is stored for cancellations). An illegal move returns 409 `invalid_transition` |
 | `POST /visits/{visit_id}/priority` | staff | Staff override of the suggested order. Body: `{manual_priority: 0-999 or null, reason?}`. Lower values come sooner; `null` clears the override. Waiting or called visits only |
-| `POST /visits/{visit_id}/assign` | staff | Assign a doctor. Body: `{doctor_id or null}` |
+| `POST /visits/{visit_id}/assign` | staff | Assign a doctor. Body: `{doctor_id or null}`. The doctor must hold an active assignment at the visit's facility (422 `invalid_doctor`); the same rule applies to `assigned_doctor_id` on `POST /visits` |
 | `GET /visits/worklist?date=&include_unassigned=true&include_finished=false` | doctor, admin | My queue: visits assigned to me, plus unassigned visits in departments where I am assigned as a doctor. Default is today, in token order |
 | `POST /departments/{department_id}/visits/import?dry_run=false` | reception, admin | CSV token import (multipart field `file`) |
 
@@ -270,9 +270,14 @@ Each extracted item now carries these fields:
 | Method and path | Role | Purpose |
 |---|---|---|
 | `POST /documents/{id}/verify` (changed) | reception | Accepts items as before, and now records `verified_by` and `verified_at`. Rejected items stay rejected. Refused with 409 `document_not_ready` unless the document is `extracted` or `verified` |
-| `PATCH /clinical-items/{item_id}` | staff | Correct an item. Body: `{label?, value?, unit?, effective_date?, reason}`. Keeps `original_values` and counts as verified by the editor. A re-ingestion matches the edited row and does not re-add the original |
-| `POST /clinical-items/{item_id}/reject` | staff | Body: `{reason}`. A rejected item is excluded from summaries, alerts, triage and evaluation |
-| `POST /clinical-items/{item_id}/reset` | staff | Back to `pending` |
+| `PATCH /clinical-items/{item_id}` | reception, doctor | Correct an item. Body: `{label?, value?, unit?, effective_date?, reason}`. Keeps `original_values` and counts as verified by the editor. A re-ingestion matches the edited row and does not re-add the original |
+| `POST /clinical-items/{item_id}/reject` | reception, doctor | Body: `{reason}`. A rejected item is excluded from summaries, alerts, triage and evaluation |
+| `POST /clinical-items/{item_id}/reset` | reception, doctor | Back to `pending` |
+
+Admin is not a clinical role and gets 403 on these routes. Each edit, reject
+and reset writes an audit row (`verify_items`, `resource_type=clinical_item`,
+`details.kind` = `item_edit`, `item_reject` or `item_reset`) in the same
+transaction as the change.
 
 ## Summary correctness (changed behaviour)
 

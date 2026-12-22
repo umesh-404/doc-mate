@@ -28,7 +28,7 @@ Admin access: Tailscale only (SSH, OpenObserve, GlitchTip, CrowdSec LAPI). Ops V
 
 | Piece | Where | Notes |
 |---|---|---|
-| Stack definition | `deploy/compose.prod.yml` | Five networks: `edge`, `data`, `obs`, `sec` (internal), `egress` (no inter-container traffic). Only Caddy publishes ports. |
+| Stack definition | `deploy/compose.prod.yml` | Six networks: `edge`, `data`, `obs`, `sec`, `edge-metrics` (internal; Caddy and the collector only), `egress` (no inter-container traffic). Only Caddy publishes ports. |
 | Edge | `deploy/caddy/` | Custom Caddy 2.11.9 build with CrowdSec bouncer + AppSec and rate limiting. |
 | Database | `deploy/postgres/` | pgvector 1.0.0 on Postgres 17 with pgBackRest 2.60. Runs as uid 999 with no capabilities. |
 | Telemetry | `deploy/otel/collector.yaml` | Masks Aadhaar, ABHA, mobile numbers, e-mail and tokens before export. |
