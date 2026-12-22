@@ -13,6 +13,7 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
+    Request,
     BackgroundTasks,
     Depends,
     File,
@@ -24,20 +25,24 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from fastapi.concurrency import run_in_threadpool
+
 from app.api._consent import consent_gate
-from app.core.security import get_current_user, require_role
+from app.core.security import CurrentUser, require_action
 from app.core.storage import build_storage_key, put_object
+from app.core.uploads import DOCUMENT_KINDS, validated_upload
 from app.db.models import (
     AuditAction,
     ClinicalItem,
+    ConsentScope,
     Document,
     DocumentStatus,
     DocumentType,
     Patient,
-    UserRole,
+    User,
 )
 from app.db.session import get_db
-from app.governance import audited
+from app.governance import audited, record_access
 from app.schemas.document import (
     ClinicalItemRead,
     DocumentDetail,
@@ -74,31 +79,26 @@ def _detail(db: Session, document: Document) -> DocumentDetail:
     )
 
 
-@router.post(
-    "",
-    response_model=DocumentRead,
-    status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(UserRole.reception))],
-)
-async def upload_document(
-    db: Annotated[Session, Depends(get_db)],
-    background_tasks: BackgroundTasks,
-    patient_id: Annotated[uuid.UUID, Form()],
-    file: Annotated[UploadFile, File()],
-    doc_type: Annotated[DocumentType, Form()] = DocumentType.other,
-    encounter_id: Annotated[uuid.UUID | None, Form()] = None,
+def _store_document(
+    db: Session,
+    user: User,
+    *,
+    patient_id: uuid.UUID,
+    encounter_id: uuid.UUID | None,
+    doc_type: DocumentType,
+    data: bytes,
+    mime: str,
+    filename: str,
 ) -> Document:
+    """Blocking half of the upload (DB + boto3); runs in the threadpool."""
     patient = db.get(Patient, patient_id)
     if patient is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
         )
-
-    contents = await file.read()
-    key = build_storage_key(str(patient_id), file.filename)
-
+    key = build_storage_key(str(patient_id), filename)
     try:
-        put_object(key, contents, file.content_type)
+        put_object(key, data, mime)
     except Exception:
         # Never leak object/PHI content into the error; fail loud but clean.
         raise HTTPException(
@@ -111,14 +111,61 @@ async def upload_document(
         encounter_id=encounter_id,
         doc_type=doc_type,
         status=DocumentStatus.uploaded,
-        filename=file.filename,
-        content_type=file.content_type,
+        filename=filename,
+        # The sniffed type, never the client's claim.
+        content_type=mime,
         storage_key=key,
-        size_bytes=len(contents),
+        size_bytes=len(data),
     )
     db.add(document)
+    db.flush()
+    record_access(
+        db,
+        actor=user,
+        action=AuditAction.upload_document,
+        resource_type="document",
+        resource_id=document.id,
+        patient_id=patient_id,
+        outcome=201,
+    )
     db.commit()
     db.refresh(document)
+    return document
+
+
+@router.post(
+    "",
+    response_model=DocumentRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[require_action("document.upload")],
+)
+async def upload_document(
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    background_tasks: BackgroundTasks,
+    patient_id: Annotated[uuid.UUID, Form()],
+    file: Annotated[UploadFile, File()],
+    doc_type: Annotated[DocumentType, Form()] = DocumentType.other,
+    encounter_id: Annotated[uuid.UUID | None, Form()] = None,
+) -> Document:
+    """Upload a clinical document (PDF, JPEG, PNG, WebP, HEIC, DICOM, text).
+
+    The file is size-capped while it is read (MAX_UPLOAD_MB), identified by
+    its magic bytes (the client's content type is ignored), given a sanitised
+    display name and, when ClamAV is configured, scanned before it is stored.
+    """
+    data, kind, safe_name, _scan = await validated_upload(file, DOCUMENT_KINDS)
+    document = await run_in_threadpool(
+        _store_document,
+        db,
+        user,
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        doc_type=doc_type,
+        data=data,
+        mime=kind.mime,
+        filename=safe_name,
+    )
 
     # Kick off async ingestion after the response is returned.
     enqueue_ingestion(background_tasks, document.id)
@@ -128,12 +175,18 @@ async def upload_document(
 @router.get(
     "",
     response_model=list[DocumentRead],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("document.list"),
+        audited(AuditAction.list_documents, resource_type="document_list"),
+    ],
 )
 def list_documents(
+    request: Request,
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
 ) -> list[Document]:
+    # patient_id is a query parameter here; name it for the audit row.
+    request.state.audit_patient_id = patient_id
     stmt = (
         select(Document)
         .where(Document.patient_id == patient_id)
@@ -146,24 +199,25 @@ def list_documents(
     "/{document_id}",
     response_model=DocumentDetail,
     dependencies=[
-        Depends(get_current_user),
+        require_action("document.read"),
         # Patient is resolved from the document (this route is only indirectly
         # patient-scoped); evaluated before the access is logged.
         Depends(
             consent_gate(
-                AuditAction.view_document, document_param="document_id"
+                AuditAction.view_document,
+                scope=ConsentScope.documents_only,
+                document_param="document_id",
             )
         ),
-        Depends(
-            audited(
-                AuditAction.view_document,
-                resource_type="document",
-                resource_param="document_id",
-            )
+        audited(
+            AuditAction.view_document,
+            resource_type="document",
+            resource_param="document_id",
         ),
     ],
 )
 def get_document(
+    request: Request,
     document_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
 ) -> DocumentDetail:
@@ -172,6 +226,7 @@ def get_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Document not found"
         )
+    request.state.audit_patient_id = document.patient_id
     return _detail(db, document)
 
 
@@ -179,19 +234,19 @@ def get_document(
     "/{document_id}/verify",
     response_model=DocumentDetail,
     dependencies=[
-        Depends(require_role(UserRole.reception)),
-        Depends(
-            audited(
-                AuditAction.verify_items,
-                resource_type="document",
-                resource_param="document_id",
-            )
+        require_action("document.verify"),
+        audited(
+            AuditAction.verify_items,
+            resource_type="document",
+            resource_param="document_id",
         ),
     ],
 )
 def verify_document(
+    request: Request,
     document_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
     payload: VerifyRequest | None = None,
 ) -> DocumentDetail:
     document = db.get(Document, document_id)
@@ -199,6 +254,7 @@ def verify_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Document not found"
         )
+    request.state.audit_patient_id = document.patient_id
 
     items = _load_items(db, document_id)
     target_ids = set(payload.item_ids) if payload and payload.item_ids else None
@@ -209,6 +265,15 @@ def verify_document(
 
     document.status = DocumentStatus.verified
     db.add(document)
+    # Audited in the same transaction as the verification itself.
+    record_access(
+        db,
+        actor=user,
+        action=AuditAction.verify_items,
+        resource_type="document",
+        resource_id=document.id,
+        patient_id=document.patient_id,
+    )
     db.commit()
     db.refresh(document)
     return _detail(db, document)

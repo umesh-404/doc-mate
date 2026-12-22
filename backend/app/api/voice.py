@@ -13,27 +13,46 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
-from app.core.security import get_current_user
+from app.core import ratelimit
+from app.core.security import require_action
+from app.core.uploads import AUDIO_KINDS, validated_upload
+from app.db.models import AuditAction
+from app.governance import audited
+from app.voice import StubNotAllowedError
 from app.voice import transcribe as run_transcribe
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
 
-@router.post("/transcribe", dependencies=[Depends(get_current_user)])
+@router.post(
+    "/transcribe",
+    dependencies=[
+        require_action("voice.transcribe"),
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        audited(AuditAction.transcribe_audio, resource_type="voice"),
+    ],
+)
 async def transcribe_audio(
     audio: Annotated[UploadFile, File()],
-    lang: Annotated[str | None, Form()] = None,
+    lang: Annotated[str | None, Form(max_length=16)] = None,
 ) -> dict:
     """Transcribe an uploaded intake-audio clip.
 
     Returns ``{text, lang, confidence, stub}``. ``stub`` is True when the
     deterministic offline fallback produced the text (no model available).
     """
-    data = await audio.read()
-    if not data:
+    data, _kind, safe_name, _scan = await validated_upload(audio, AUDIO_KINDS)
+    try:
+        # CPU-bound (faster-whisper): off the event loop.
+        return await run_in_threadpool(run_transcribe, data, filename=safe_name, lang=lang)
+    except StubNotAllowedError:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio upload"
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "transcription_unavailable",
+                "message": "Speech-to-text is not available on this server",
+            },
         )
-    return run_transcribe(data, filename=audio.filename, lang=lang)

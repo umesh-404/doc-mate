@@ -20,14 +20,27 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.consult import pipeline
-from app.core.security import CurrentUser, get_current_user
-from app.db.models import ConsultNote, ConsultNoteStatus, Patient
+from app.core import ratelimit
+from app.core.security import CurrentUser, require_action
+from app.core.uploads import AUDIO_KINDS, validated_upload
+from app.db.models import AuditAction, ConsultNote, ConsultNoteStatus, Patient, User
 from app.db.session import get_db
+from app.governance import audited
 from app.schemas.consult import (
     ConsultNoteDetail,
     ConsultNoteRead,
@@ -63,63 +76,91 @@ def _get_note(db: Session, note_id: uuid.UUID) -> ConsultNote:
     return note
 
 
-@router.post(
-    "/patients/{patient_id}/consult",
-    response_model=ConsultNoteRead,
-    status_code=status.HTTP_201_CREATED,
-)
-async def capture_consult(
+def _capture_sync(
+    db: Session,
+    user: User,
     patient_id: uuid.UUID,
-    db: Annotated[Session, Depends(get_db)],
-    user: CurrentUser,
-    audio: Annotated[UploadFile | None, File()] = None,
-    text: Annotated[str | None, Form()] = None,
-    language: Annotated[str | None, Form()] = None,
-) -> ConsultNoteRead:
-    """Capture a consultation and return the drafted note.
+    audio_bytes: bytes,
+    audio_filename: str | None,
+    text: str | None,
+    language: str | None,
+) -> ConsultNote:
+    """Blocking half of capture (DB, object storage, transcription, drafting).
 
-    Supply spoken audio, typed text, or both (text wins). The note is
-    transcribed and structured inline, so the response status is ``drafted`` on
-    success and ``failed`` — with a reason — when it could not be drafted.
+    Runs in the threadpool so a slow transcription never stalls the event loop.
     """
     patient = db.get(Patient, patient_id)
     if patient is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
         )
-
-    audio_bytes = await audio.read() if audio is not None else b""
-    if not audio_bytes and not (text or "").strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide consultation audio or text",
-        )
-
     note = pipeline.create_note(
         db,
         patient_id=patient_id,
         author_user_id=user.id,
         language=(language or patient.preferred_language or "en"),
     )
-
     if audio_bytes:
         # Best-effort archive; a storage outage must not lose the note.
-        note.audio_key = pipeline.store_audio(note, audio_bytes, audio.filename)
-
-    note = pipeline.process_note(
+        note.audio_key = pipeline.store_audio(note, audio_bytes, audio_filename)
+    return pipeline.process_note(
         db,
         note,
         audio=audio_bytes or None,
-        audio_filename=audio.filename if audio is not None else None,
+        audio_filename=audio_filename,
         text=text,
     )
+
+
+@router.post(
+    "/patients/{patient_id}/consult",
+    response_model=ConsultNoteRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[
+        require_action("consult.capture"),
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        audited(AuditAction.capture_consult, resource_type="consult_note"),
+    ],
+)
+async def capture_consult(
+    request: Request,
+    patient_id: uuid.UUID,
+    db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
+    audio: Annotated[UploadFile | None, File()] = None,
+    text: Annotated[str | None, Form(max_length=20000)] = None,
+    language: Annotated[str | None, Form(max_length=16)] = None,
+) -> ConsultNoteRead:
+    """Capture a consultation and return the drafted note.
+
+    Supply spoken audio, typed text, or both (text wins). The note is
+    transcribed and structured inline, so the response status is ``drafted`` on
+    success and ``failed`` — with a reason — when it could not be drafted.
+    Audio is size-capped and must be a recognised audio format.
+    """
+    audio_bytes = b""
+    audio_name: str | None = None
+    if audio is not None:
+        audio_bytes, _kind, audio_name, _scan = await validated_upload(audio, AUDIO_KINDS)
+    if not audio_bytes and not (text or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide consultation audio or text",
+        )
+    note = await run_in_threadpool(
+        _capture_sync, db, user, patient_id, audio_bytes, audio_name, text, language
+    )
+    request.state.audit_resource_id = note.id
     return ConsultNoteRead.model_validate(note)
 
 
 @router.get(
     "/patients/{patient_id}/consult",
     response_model=list[ConsultNoteRead],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("consult.read"),
+        audited(AuditAction.view_consult_note, resource_type="consult_note_list"),
+    ],
 )
 def list_consult_notes(
     patient_id: uuid.UUID,
@@ -137,21 +178,39 @@ def list_consult_notes(
 @router.get(
     "/consult/{note_id}",
     response_model=ConsultNoteDetail,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("consult.read"),
+        audited(
+            AuditAction.view_consult_note,
+            resource_type="consult_note",
+            resource_param="note_id",
+        ),
+    ],
 )
 def get_consult_note(
+    request: Request,
     note_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
 ) -> ConsultNoteDetail:
-    return _detail(_get_note(db, note_id))
+    note = _get_note(db, note_id)
+    request.state.audit_patient_id = note.patient_id
+    return _detail(note)
 
 
 @router.post(
     "/consult/{note_id}/verify",
     response_model=ConsultNoteDetail,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("consult.verify"),
+        audited(
+            AuditAction.verify_consult,
+            resource_type="consult_note",
+            resource_param="note_id",
+        ),
+    ],
 )
 def verify_consult_note(
+    request: Request,
     note_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
     payload: ConsultVerifyRequest | None = None,
@@ -164,6 +223,7 @@ def verify_consult_note(
     record by any other path.
     """
     note = _get_note(db, note_id)
+    request.state.audit_patient_id = note.patient_id
     if note.status == ConsultNoteStatus.failed:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
