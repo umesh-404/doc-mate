@@ -21,6 +21,16 @@ from app.db.session import get_db
 from app.governance import audited, record_access
 from app.schemas.patient import PatientCreate, PatientRead
 
+# --- platform: facility scoping (app.core.scoping) -------------------------
+from app.core.scoping import (
+    PatientScope,
+    apply_patient_scope,
+    get_patient_scope,
+    require_patient_access,
+)
+from app.opd.patients import assign_new_patient_identity
+# ---------------------------------------------------------------------------
+
 router = APIRouter(prefix="/patients", tags=["patients"])
 
 
@@ -34,8 +44,10 @@ def create_patient(
     payload: PatientCreate,
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
+    scope: Annotated[PatientScope, Depends(get_patient_scope)],
 ) -> Patient:
-    patient = Patient(**payload.model_dump())
+    patient = Patient(**payload.model_dump(exclude={"facility_id"}))
+    assign_new_patient_identity(db, scope, patient, payload.facility_id)  # platform
     db.add(patient)
     db.flush()
     record_access(
@@ -62,15 +74,17 @@ def create_patient(
 )
 def list_patients(
     db: Annotated[Session, Depends(get_db)],
+    scope: Annotated[PatientScope, Depends(get_patient_scope)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Patient]:
     stmt = (
         select(Patient)
-        .order_by(Patient.created_at.desc())
+        .order_by(Patient.created_at.desc(), Patient.id)
         .limit(min(limit, 200))
         .offset(offset)
     )
+    stmt = apply_patient_scope(stmt, scope)  # platform
     return list(db.execute(stmt).scalars().all())
 
 
@@ -79,6 +93,7 @@ def list_patients(
     response_model=PatientRead,
     dependencies=[
         require_action("patient.read"),
+        Depends(require_patient_access()),  # facility scope
         # Consent is evaluated before the access is logged, so a denial is
         # recorded as a denial rather than as a successful view.
         Depends(consent_gate(AuditAction.view_patient)),

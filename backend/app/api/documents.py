@@ -14,7 +14,6 @@ from typing import Annotated
 from fastapi import (
     APIRouter,
     Request,
-    BackgroundTasks,
     Depends,
     File,
     Form,
@@ -51,6 +50,13 @@ from app.schemas.document import (
 )
 from app.workers.tasks import enqueue_ingestion
 
+from app.core.scoping import (  # platform: facility scope
+    check_patient_access,
+    load_scope,
+    require_patient_access,
+)
+from app.opd.review import mark_item_verified  # platform: verification provenance
+
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
@@ -76,6 +82,8 @@ def _detail(db: Session, document: Document) -> DocumentDetail:
         extracted_text=document.extracted_text,
         error=document.error_reason,
         items=[ClinicalItemRead.from_orm_item(it) for it in items],
+        processing_attempts=document.processing_attempts or 0,  # platform
+        processed_at=document.processed_at,  # platform
     )
 
 
@@ -96,6 +104,7 @@ def _store_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found"
         )
+    check_patient_access(db, load_scope(db, user), patient_id)  # facility scope
     key = build_storage_key(str(patient_id), filename)
     try:
         put_object(key, data, mime)
@@ -128,6 +137,8 @@ def _store_document(
         patient_id=patient_id,
         outcome=201,
     )
+    # Durable job, deferred in the same transaction as the document row.
+    enqueue_ingestion(db, document.id)
     db.commit()
     db.refresh(document)
     return document
@@ -142,7 +153,6 @@ def _store_document(
 async def upload_document(
     db: Annotated[Session, Depends(get_db)],
     user: CurrentUser,
-    background_tasks: BackgroundTasks,
     patient_id: Annotated[uuid.UUID, Form()],
     file: Annotated[UploadFile, File()],
     doc_type: Annotated[DocumentType, Form()] = DocumentType.other,
@@ -166,9 +176,6 @@ async def upload_document(
         mime=kind.mime,
         filename=safe_name,
     )
-
-    # Kick off async ingestion after the response is returned.
-    enqueue_ingestion(background_tasks, document.id)
     return document
 
 
@@ -177,6 +184,7 @@ async def upload_document(
     response_model=list[DocumentRead],
     dependencies=[
         require_action("document.list"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.list_documents, resource_type="document_list"),
     ],
 )
@@ -200,6 +208,7 @@ def list_documents(
     response_model=DocumentDetail,
     dependencies=[
         require_action("document.read"),
+        Depends(require_patient_access(document_param="document_id")),  # facility scope
         # Patient is resolved from the document (this route is only indirectly
         # patient-scoped); evaluated before the access is logged.
         Depends(
@@ -255,12 +264,18 @@ def verify_document(
             status_code=status.HTTP_404_NOT_FOUND, detail="Document not found"
         )
     request.state.audit_patient_id = document.patient_id
+    check_patient_access(db, load_scope(db, user), document.patient_id)  # platform
+    if document.status not in (DocumentStatus.extracted, DocumentStatus.verified):  # platform
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "document_not_ready", "message": "Document is not extracted yet"},
+        )
 
     items = _load_items(db, document_id)
     target_ids = set(payload.item_ids) if payload and payload.item_ids else None
     for item in items:
         if target_ids is None or item.id in target_ids:
-            item.verified = True
+            mark_item_verified(item, user)  # platform: verified_by / verified_at
             db.add(item)
 
     document.status = DocumentStatus.verified

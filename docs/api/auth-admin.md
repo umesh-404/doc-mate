@@ -165,6 +165,8 @@ defined in `app/core/authz.py`:
 | `consult.verify`        |   | ✓ |   | `POST /consult/{id}/verify`. |
 | `voice.transcribe`      | ✓ | ✓ |   | `POST /voice/transcribe`. Voice registration. Rate-limited. |
 | `surveillance.read`     |   | ✓ | ✓ | `/surveillance/*`. Aggregated, de-identified counts. |
+| `facility.read`         | ✓ | ✓ | ✓ | `GET /facilities`, `GET /facilities/{id}`, `GET /facilities/{id}/departments`. Non-admins see only facilities they are assigned to. |
+| `staff.read`            | ✓ | ✓ | ✓ | `GET /staff-assignments`. Non-admins see only their own assignments. |
 | `users.list`            |   |   | ✓ | `GET /users` (legacy listing). |
 | `admin.users`           |   |   | ✓ | `/admin/users*`. Account management. |
 

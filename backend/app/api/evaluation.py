@@ -38,6 +38,8 @@ from app.schemas.evaluation import (
     EvalRead,
 )
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["evaluation"])
 
 
@@ -72,6 +74,7 @@ def evaluate_latest_summary(
     response_model=EvalRead,
     dependencies=[
         require_action("summary.evaluate"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.view_evaluation, resource_type="summary_eval"),
     ],
 )

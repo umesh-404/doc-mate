@@ -119,10 +119,54 @@ def session_factory(engine, monkeypatch):
 @pytest.fixture()
 def db(session_factory) -> Iterator:
     s = session_factory()
+    _attach_default_facility(s)
     try:
         yield s
     finally:
         s.close()
+
+
+
+DEFAULT_FACILITY_CODE = "TEST"
+
+
+def default_facility(session):
+    """The facility test users and patients belong to (created on first use).
+
+    Patient access is scoped by facility (app.core.scoping), so the security
+    suite runs every user and patient inside one hospital unless a test says
+    otherwise.
+    """
+    from app.db.models import Facility
+
+    with session.no_autoflush:
+        facility = session.execute(
+            select(Facility).where(Facility.code == DEFAULT_FACILITY_CODE)
+        ).scalar_one_or_none()
+    if facility is None:
+        facility = next(
+            (o for o in session.new if isinstance(o, Facility) and o.code == DEFAULT_FACILITY_CODE),
+            None,
+        )
+    if facility is None:
+        facility = Facility(id=uuid.uuid4(), name="Test Hospital", code=DEFAULT_FACILITY_CODE)
+        session.add(facility)
+    return facility
+
+
+def _attach_default_facility(session) -> None:
+    """Give patients inserted without a facility the default one."""
+    from sqlalchemy import event
+
+    from app.db.models import Patient
+
+    @event.listens_for(session, "before_flush")
+    def _fill(sess, _ctx, _instances):  # pragma: no cover - fixture plumbing
+        pending = [o for o in sess.new if isinstance(o, Patient) and o.facility_id is None]
+        if pending:
+            facility = default_facility(sess)
+            for p in pending:
+                p.facility_id = facility.id
 
 
 @pytest.fixture()
@@ -172,9 +216,16 @@ PASSWORD = "correct horse battery staple 42"
 @pytest.fixture()
 def make_user(db):
     from app.core.passwords import hash_password
-    from app.db.models import User, UserRole
+    from app.db.models import StaffAssignment, User, UserRole
 
-    def _make(role: str = "doctor", *, email: str | None = None, password: str = PASSWORD, **fields):
+    def _make(
+        role: str = "doctor",
+        *,
+        email: str | None = None,
+        password: str = PASSWORD,
+        assign_facility: bool = True,
+        **fields,
+    ):
         values = {
             "id": uuid.uuid4(),
             "email": email or f"{role}-{uuid.uuid4().hex[:8]}@hospital.test",
@@ -186,6 +237,15 @@ def make_user(db):
         }
         user = User(**values)
         db.add(user)
+        db.flush()
+        if assign_facility:
+            db.add(
+                StaffAssignment(
+                    user_id=user.id,
+                    facility_id=default_facility(db).id,
+                    role_context=role,
+                )
+            )
         db.commit()
         db.refresh(user)
         return user

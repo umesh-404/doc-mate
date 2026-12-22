@@ -125,6 +125,17 @@ app.include_router(surveillance.router)
 app.include_router(search.router)
 
 
+# --- platform: hospital model, OPD visits/queue, job + review routes --------
+from app.api import hospitals as _hospitals  # noqa: E402
+from app.api import queue as _queue  # noqa: E402
+from app.api import visits as _visits  # noqa: E402
+
+app.include_router(_hospitals.router)
+app.include_router(_visits.router)
+app.include_router(_queue.router)
+# ---------------------------------------------------------------------------
+
+
 @app.get("/", tags=["meta"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "status": "running"}
@@ -144,10 +155,15 @@ def health_live() -> dict[str, str]:
 
 @lru_cache
 def _alembic_heads() -> frozenset[str]:
+    from alembic.config import Config
     from alembic.script import ScriptDirectory
 
-    location = Path(__file__).resolve().parent.parent / "alembic"
-    return frozenset(ScriptDirectory(str(location)).get_heads())
+    # Read alembic.ini so extra version locations (the job queue's own
+    # migration branch) are part of the head set.
+    root = Path(__file__).resolve().parent.parent
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+    return frozenset(ScriptDirectory.from_config(cfg).get_heads())
 
 
 @app.get("/health/ready", tags=["meta"])

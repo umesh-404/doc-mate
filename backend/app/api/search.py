@@ -37,6 +37,8 @@ from app.rag.retrieval import (
 )
 from app.schemas.search import SearchHit, SearchRequest, SearchResponse
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(prefix="/patients", tags=["search"])
 
 
@@ -45,6 +47,7 @@ router = APIRouter(prefix="/patients", tags=["search"])
     response_model=SearchResponse,
     dependencies=[
         require_action("patient.search_record"),
+        Depends(require_patient_access()),  # facility scope
         # Embeds the query (an LLM/embedding call in provider mode).
         ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
         Depends(consent_gate(AuditAction.search_record, scope=ConsentScope.full_record)),

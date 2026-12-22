@@ -70,6 +70,9 @@ POLICY: dict[str, frozenset[str]] = {
     "consult.verify": frozenset({D}),
     "voice.transcribe": frozenset({R, D}),
     "surveillance.read": frozenset({D, A}),
+    # Hospitals (handlers narrow non-admins to their own facilities/assignments)
+    "facility.read": frozenset({R, D, A}),
+    "staff.read": frozenset({R, D, A}),
     # Accounts
     "users.list": frozenset({A}),
     "admin.users": frozenset({A}),

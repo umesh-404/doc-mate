@@ -78,6 +78,12 @@ class SummaryRead(BaseModel):
     # callers that don't populate them keep working.
     grounding: Grounding = Grounding()
     alerts: list[Alert] = []
+    # Staleness: the documents this summary was generated from, how many
+    # extracted items were left out as unverified, and whether the record has
+    # changed since (None when not computed, e.g. translated views).
+    covered_document_ids: list[uuid.UUID] = []
+    unverified_item_count: int = 0
+    is_stale: bool | None = None
 
 
 class SummaryGenerateResponse(BaseModel):

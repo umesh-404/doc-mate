@@ -26,6 +26,13 @@ from app.schemas.triage import QueueRead, TriageRead
 from app.triage.queue import build_queue, triage_patient
 from app.triage.scoring import TRIAGE_DISCLAIMER
 
+from app.core.scoping import (  # platform: facility scope
+    PatientScope,
+    get_patient_scope,
+    require_patient_access,
+)
+from app.opd.queue import todays_active_visits  # platform
+
 router = APIRouter(tags=["triage"])
 
 
@@ -39,10 +46,17 @@ router = APIRouter(tags=["triage"])
 )
 def get_triage_queue(
     db: Annotated[Session, Depends(get_db)],
+    scope: Annotated[PatientScope, Depends(get_patient_scope)],  # platform
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    department_id: uuid.UUID | None = None,  # platform
 ) -> QueueRead:
-    """Return the waiting list in arrival order and in suggested review order."""
-    queue = build_queue(db, limit=limit)
+    """Return today's waiting list in arrival order and in suggested review order.
+
+    Scoped to today's active OPD visits: one department when ``department_id``
+    is given, otherwise every department of the caller's facilities.
+    """
+    visits = todays_active_visits(db, scope, department_id)  # platform
+    queue = build_queue(db, visits, limit=limit)
     queue["disclaimer"] = TRIAGE_DISCLAIMER
     return QueueRead(**queue)
 
@@ -52,6 +66,7 @@ def get_triage_queue(
     response_model=TriageRead,
     dependencies=[
         require_action("triage.patient"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.view_triage, resource_type="triage"),
     ],
 )

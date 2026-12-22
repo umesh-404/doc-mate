@@ -24,6 +24,8 @@ from app.db.session import get_db
 from app.governance import audited
 from app.safety.interactions import check_allergy_conflicts, check_interactions
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(prefix="/patients", tags=["safety"])
 
 
@@ -31,6 +33,7 @@ router = APIRouter(prefix="/patients", tags=["safety"])
     "/{patient_id}/interactions",
     dependencies=[
         require_action("clinical.interactions"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.view_clinical_data, resource_type="interactions"),
     ],
 )

@@ -47,6 +47,8 @@ from app.schemas.consult import (
     ConsultVerifyRequest,
 )
 
+from app.core.scoping import require_patient_access  # platform: facility scope
+
 router = APIRouter(tags=["consult"])
 
 
@@ -159,6 +161,7 @@ async def capture_consult(
     response_model=list[ConsultNoteRead],
     dependencies=[
         require_action("consult.read"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.view_consult_note, resource_type="consult_note_list"),
     ],
 )
@@ -180,6 +183,7 @@ def list_consult_notes(
     response_model=ConsultNoteDetail,
     dependencies=[
         require_action("consult.read"),
+        Depends(require_patient_access(via_model=ConsultNote, via_param="note_id")),  # facility scope
         audited(
             AuditAction.view_consult_note,
             resource_type="consult_note",
