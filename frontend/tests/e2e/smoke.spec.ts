@@ -64,7 +64,8 @@ test("doctor snapshot reads in safety order with allergies pinned and sources on
   await page.getByRole("button", { name: /Open source: Prescription · 14 Oct 2026/ }).first().click();
   const viewer = page.getByRole("dialog");
   await expect(viewer).toContainText("Tab Metformin 1000 mg");
-  await expect(viewer).toContainText("The original file is not available from this server yet");
+  // The original file is shown from GET /documents/{id}/file.
+  await expect(viewer.locator("img")).toBeVisible();
   await page.keyboard.press("Escape");
   await axe(page);
 });
@@ -121,12 +122,96 @@ test("registration has no preselected sex and shows errors only after an attempt
   await axe(page);
 });
 
-test("reception queue says the server feature is pending instead of inventing patients", async ({ page, context }) => {
+test("reception queue lists today's tokens for the chosen department and moves a patient", async ({ page, context }) => {
+  await signIn(context, "reception");
+  const log = await mockApi(page, "reception");
+  await page.goto("/reception");
+  await expect(page.getByRole("heading", { name: "Queue · General Medicine OPD" })).toBeVisible();
+  await expect(page.getByTestId("work-context").filter({ visible: true })).toContainText("General Medicine OPD");
+  const row = page.getByRole("row").filter({ hasText: "GM-013" });
+  await expect(row).toContainText("Ramesh Gupta");
+  await row.getByRole("button", { name: "Call" }).click();
+  await expect.poll(() => log.writes.find((w) => w.path === "/visits/v-2/status")?.body).toEqual({ status: "called" });
+  await axe(page);
+});
+
+test("doctor worklist shows who is with the doctor and opens the snapshot with the visit bar", async ({ page, context }) => {
+  await signIn(context, "doctor");
+  await mockApi(page, "doctor");
+  await page.goto("/doctor");
+  await expect(page.getByText("With you now")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "GM-013" })).toContainText("Ramesh Gupta");
+  await axe(page);
+  await page.goto(`/doctor/patients/${P}?visit=v-1`);
+  await expect(page.getByTestId("visit-bar")).toContainText("GM-012");
+  await expect(page.getByTestId("visit-bar").getByRole("button", { name: "Finish consult" })).toBeVisible();
+});
+
+test("trends use the report's own range and doctors can flag a summary line", async ({ page, context }) => {
+  await signIn(context, "doctor");
+  const log = await mockApi(page, "doctor");
+  await page.goto(`/doctor/patients/${P}`);
+  await expect(page.locator("[data-range-source='report']").first()).toBeVisible();
+  await page.getByTestId("feedback-trigger").first().click();
+  await page.getByRole("radio", { name: "Unclear" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Thanks, noted")).toBeVisible();
+  const sent = log.writes.find((w) => /\/summaries\/s1\/feedback$/.test(w.path));
+  expect(sent?.body).toMatchObject({ kind: "unclear", item_index: 0 });
+});
+
+test("verification list orders documents and the review screen shows the cited source", async ({ page, context }) => {
   await signIn(context, "reception");
   await mockApi(page, "reception");
-  await page.goto("/reception");
-  await expect(page.getByText("Not available on this server yet")).toBeVisible();
-  await expect(page.getByText("GET /queue", { exact: false })).toBeVisible();
+  await page.goto("/reception/verify");
+  await expect(page.getByRole("heading", { name: "To verify" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Lakshmi Narayanan" })).toContainText("GM-012");
+  await axe(page);
+});
+
+test("admin manages users and sees a temporary password once", async ({ page, context }) => {
+  await signIn(context, "admin");
+  await mockApi(page, "admin");
+  await page.goto("/admin");
+  await expect(page.getByTestId("user-row")).toHaveCount(4);
+  await expect(page.getByTestId("user-row").filter({ hasText: "Suresh Kumar" })).toContainText("Locked");
+  await axe(page);
+  await page.getByRole("button", { name: "Add staff member" }).click();
+  await page.getByLabel("Full name").fill("Dr. Kavya Menon");
+  await page.getByLabel("Email").fill("k.menon@hospital.test");
+  await page.getByRole("radio", { name: "Doctor" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByTestId("temporary-password")).toHaveText("plum-orbit-ledger-4821");
+  await axe(page);
+});
+
+test("admin facilities issue a waiting-room link with a local QR code; audit chain check runs on demand", async ({ page, context }) => {
+  await signIn(context, "admin");
+  await mockApi(page, "admin");
+  await page.goto("/admin/facilities");
+  await expect(page.getByRole("cell", { name: "General Medicine OPD" })).toBeVisible();
+  await axe(page);
+  await page.getByRole("row").filter({ hasText: "General Medicine OPD" }).getByRole("button", { name: "Screen link" }).click();
+  await page.getByRole("button", { name: "Issue new link" }).click();
+  await expect(page.getByTestId("qr-code")).toBeVisible();
+  await expect(page.getByTestId("display-token")).toContainText("/display/tok-demo");
+  await page.goto("/admin/audit");
+  await page.getByRole("button", { name: "Check now" }).click();
+  await expect(page.getByTestId("audit-verify")).toContainText("Intact: 1,284 of 1,284 entries checked");
+  await page.goto("/admin/feedback");
+  await expect(page.getByRole("figure", { name: "By kind" })).toContainText("19");
+  await axe(page);
+});
+
+test("waiting-room display shows tokens only and says when a link is revoked", async ({ page }) => {
+  await mockApi(page, "reception");
+  await page.goto("/display/tok-demo");
+  await expect(page.getByTestId("now-serving")).toHaveText("GM-012");
+  await expect(page.getByTestId("next-up")).toContainText("GM-013");
+  await expect(page.getByText("Ramesh Gupta")).toHaveCount(0);
+  await axe(page);
+  await page.goto("/display/revoked");
+  await expect(page.getByText("This screen link is not valid")).toBeVisible();
 });
 
 test("patient register paginates and supports j/k", async ({ page, context }) => {
