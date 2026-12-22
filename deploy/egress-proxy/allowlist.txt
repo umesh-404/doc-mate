@@ -1,0 +1,16 @@
+# Hosts the api and worker may reach through the egress proxy (Squid
+# dstdomain syntax: one per line; a leading dot also matches subdomains).
+# Every entry must also pass the residency guard in backend/app/llm/residency.py.
+
+# Vertex AI, Mumbai region (LLM_PROVIDER=vertex_ai, VERTEX_LOCATION=asia-south1).
+asia-south1-aiplatform.googleapis.com
+# Service-account token exchange for Vertex (token_uri in the key file).
+oauth2.googleapis.com
+# Sarvam (speech, translation, optional vision OCR).
+api.sarvam.ai
+
+# Object storage: the host of S3_ENDPOINT in app.env. Replace this line when
+# the provider is not AWS S3 in ap-south-1 (the leading dot also covers the
+# bare host and virtual-hosted bucket names). A missing entry fails closed:
+# uploads and file views return 502 until the host is listed.
+.s3.ap-south-1.amazonaws.com

@@ -112,6 +112,16 @@ you will see it. Find the cause in the deploy log before retrying.
 - If a migration fails half-way, Alembic's transaction rolls it back; the
   previous release keeps running. Fix forward.
 
+**First deploy with the egress proxy** (the release that adds `egress-proxy`
+and the `app` and `proxy` networks). Deploy it in the maintenance window: the
+infrastructure step recreates Caddy on the new `app` network (a few seconds
+without the edge). Caddy keeps its `edge` address, so the old api containers
+still trust it until the rollout replaces them. Before the release, commit the S3 host to
+`deploy/egress-proxy/allowlist.txt` if the provider is not AWS `ap-south-1`
+(the server runs the file shipped with the release).
+`deploy.env` needs no change (`CADDY_APP_IP` defaults to `172.30.6.10`).
+Rolling back to an older release works with the same `deploy.env`.
+
 **Infrastructure image bumps** (Caddy, Postgres): update `CADDY_IMAGE_TAG` /
 `POSTGRES_IMAGE_TAG` in `deploy.env` in the maintenance window, then
 `dc up -d caddy` / `dc up -d postgres`. A Postgres restart drops connections
@@ -358,6 +368,14 @@ Steps:
   a provider without an in-India DPA.
 - **Object storage unavailable.** Uploads and document views fail;
   `/api/health/ready` reports it. Check the provider status page and keys.
+- **Outbound call refused by the egress proxy.** The api and worker reach the
+  internet only through `egress-proxy` (Squid). A host not in
+  `deploy/egress-proxy/allowlist.txt` gets `TCP_DENIED/403`:
+  `dc logs --since 10m egress-proxy | grep DENIED`. Changing the object-storage
+  or LLM endpoint means adding its host there (it must also pass the
+  residency guard, [LLM.md](LLM.md)), then deploy; the deploy runs
+  `squid -k reconfigure`, which keeps open tunnels. Never add a wildcard for a
+  whole cloud provider.
 - **Certificate problem.** `dc logs caddy | grep -i acme`; port 80 must be
   reachable for HTTP-01; Caddy retries automatically. Certificates live in
   `/srv/docmate/data/caddy/data`.

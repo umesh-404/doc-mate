@@ -136,11 +136,13 @@ SQL
 # --- 6. infrastructure ------------------------------------------------------------
 log "reconciling infrastructure services"
 "${COMPOSE[@]}" up -d --remove-orphans --wait \
-  crowdsec caddy clamav postgres postgres-exporter \
+  crowdsec caddy egress-proxy clamav postgres postgres-exporter \
   otel-collector openobserve glitchtip glitchtip-db valkey node-exporter cadvisor
 # The Caddyfile is a bind mount: reload picks up edits without dropping
 # connections (no-op when unchanged).
 "${COMPOSE[@]}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force
+# Same for the egress allow-list: reconfigure keeps open tunnels.
+"${COMPOSE[@]}" exec -T egress-proxy /usr/sbin/squid-gnutls -f /etc/squid/squid.conf -k reconfigure
 
 # --- 7. rollout -------------------------------------------------------------------
 for svc in api web; do

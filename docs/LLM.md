@@ -93,6 +93,12 @@ when any configured endpoint is outside India. It checks:
 
 Sarvam requests are also checked at call time (`assert_url_allowed`).
 
+In production the network enforces the same list. The api and worker have no
+direct internet route; their HTTPS goes through `egress-proxy`, which tunnels
+only to the hosts in `deploy/egress-proxy/allowlist.txt` (see
+[DEPLOYMENT.md](DEPLOYMENT.md)). A new endpoint needs both: the residency guard
+must accept it and the allow-list must name it.
+
 **What this guarantees:** no request leaves for an endpoint that is not in
 India or on your own network, as far as configuration can determine.
 

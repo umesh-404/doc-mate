@@ -10,13 +10,18 @@
 # and loaded per service with env_file, so each service only sees its own.
 #
 # Networks
-#   edge    caddy, web, api                                  (internet-facing)
+#   edge    caddy only                                       (internet-facing)
+#   app     caddy, web, api                                  (internal)
+#   proxy   api, worker -> egress-proxy                      (internal)
 #   data    api, worker, migrate, postgres, clamav, exporter  (internal)
 #   obs     collector, openobserve, glitchtip, exporters      (internal)
 #   sec     caddy <-> crowdsec                                (internal)
 #   edge-metrics  caddy <-> otel-collector (metrics scrape)   (internal)
 #   egress  outbound internet for services that need it; inter-container
 #           traffic is disabled on this bridge (enable_icc=false)
+# The api and worker have no direct internet route. They reach the LLM
+# providers and object storage only through egress-proxy, which tunnels
+# HTTPS to the hosts in egress-proxy/allowlist.txt and refuses the rest.
 # Postgres, object storage credentials and admin UIs have no public ports.
 # Admin UIs bind to 127.0.0.1 and are reached over Tailscale (tailscale serve).
 # =============================================================================
@@ -55,6 +60,12 @@ x-app-env: &app-env
   CLAMAV_PORT: "3310"
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  # Outbound HTTPS goes through the allow-listing egress proxy. httpx
+  # (LiteLLM, Sarvam), requests (google-auth, OTLP) and botocore read these.
+  # Internal services are plain http:// and never proxied; NO_PROXY lists
+  # them anyway so a future https:// internal URL does not leave the host.
+  HTTPS_PROXY: http://egress-proxy:3128
+  NO_PROXY: localhost,127.0.0.1,api,web,postgres,clamav,otel-collector,glitchtip,openobserve
 
 services:
   # --------------------------------------------------------------------------
@@ -89,6 +100,9 @@ services:
     networks:
       edge:
         ipv4_address: ${CADDY_IP:-172.30.0.10}
+      # Caddy reaches web and api only here; uvicorn trusts exactly this IP.
+      app:
+        ipv4_address: ${CADDY_APP_IP:-172.30.6.10}
       sec: {}
       # Only the collector, to scrape :2020. Not obs: the internet-facing
       # proxy must not reach Valkey, GlitchTip's database or cAdvisor.
@@ -173,7 +187,7 @@ services:
       - /tmp:size=64m
       - /app/.next/cache:size=256m,uid=1000,gid=1000
     networks:
-      - edge
+      - app                     # internal: no internet route
     labels:
       docker-rollout.pre-stop-hook: "touch /tmp/drain && sleep 15"
     stop_grace_period: 30s
@@ -192,7 +206,7 @@ services:
       - --host=0.0.0.0
       - --port=8000
       - --proxy-headers
-      - --forwarded-allow-ips=${CADDY_IP:-172.30.0.10}
+      - --forwarded-allow-ips=${CADDY_APP_IP:-172.30.6.10}
       - --no-server-header
       - --no-access-log
       - --timeout-keep-alive=75
@@ -216,12 +230,15 @@ services:
     tmpfs:
       - /tmp:size=512m
     networks:
-      - edge
+      - app                     # Caddy and web; internal, no internet route
       - data
       - obs
+      - proxy                   # LLM providers and S3, via egress-proxy only
     depends_on:
       postgres:
         condition: service_healthy
+      egress-proxy:
+        condition: service_started
     labels:
       docker-rollout.pre-stop-hook: "touch /tmp/drain && sleep 15"
     stop_grace_period: 40s
@@ -256,10 +273,12 @@ services:
     networks:
       - data
       - obs
-      - egress                  # LLM endpoint and S3 object storage
+      - proxy                   # LLM providers and S3, via egress-proxy only
     depends_on:
       postgres:
         condition: service_healthy
+      egress-proxy:
+        condition: service_started
     # SIGTERM lets the worker finish the job in hand; OCR of a long scan can
     # take minutes, so give it time before SIGKILL.
     stop_grace_period: 10m
@@ -268,6 +287,32 @@ services:
         limits:
           cpus: "4.0"
           memory: 6G
+
+  # Allow-listing forward proxy: the api and worker's only way out. It
+  # tunnels HTTPS (CONNECT :443) to the hosts in egress-proxy/allowlist.txt,
+  # never decrypts and caches nothing. Edit the allow-list and run
+  # `docker compose restart egress-proxy` to change it.
+  egress-proxy:
+    <<: *hardened
+    image: ubuntu/squid:7.2-26.04_stable@sha256:ce85cbfd7261f87b3679b2972e65e275cbf32676219b3bd01ba4039f1fb6fd44
+    # The image's own entrypoint writes logs and a certificate under /etc and
+    # /var; run squid directly with a config that needs neither. The image's
+    # default user is unprivileged.
+    entrypoint: ["/usr/sbin/squid-gnutls"]
+    command: ["-f", "/etc/squid/squid.conf", "-NYC"]
+    volumes:
+      - ./egress-proxy/squid.conf:/etc/squid/squid.conf:ro
+      - ./egress-proxy/allowlist.txt:/etc/squid/allowlist.txt:ro
+    tmpfs:
+      - /tmp:size=16m
+    networks:
+      - proxy
+      - egress
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
 
   # One-shot: `docker compose run --rm migrate` (deploy.sh does this before
   # rolling out new code). Never started by `up`.
@@ -607,9 +652,23 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/24
+          # Dynamic addresses from the upper half; Caddy's fixed CADDY_IP in
+          # the lower half (kept so an older release can still be rolled back).
+          ip_range: 172.30.0.128/25
+  app:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.6.0/24
           # Dynamic addresses come from the upper half; Caddy has a fixed
           # address in the lower half so uvicorn can trust exactly one proxy.
-          ip_range: 172.30.0.128/25
+          ip_range: 172.30.6.128/25
+  proxy:
+    # squid.conf accepts clients from this subnet only.
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.7.0/24
   data:
     internal: true
     ipam:

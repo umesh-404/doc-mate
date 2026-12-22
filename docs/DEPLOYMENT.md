@@ -13,12 +13,14 @@ Day-to-day operations, alerts, backups, restore and incident response are in
 
 ```
 Internet ──443/80──► Caddy (TLS, HSTS, CrowdSec AppSec, rate limits; page CSP from web)
-                       ├─ /api/*  ─► api (FastAPI, uvicorn)     ─┐
+                       ├─ /api/*  ─► api (FastAPI, uvicorn)     ─┐   (app network, internal)
                        └─ /*      ─► web (Next.js standalone)    │ data network (internal)
                                                                  ├─► postgres 17 + pgvector
                      worker (Procrastinate, OCR) ────────────────┤    └─ pgBackRest ─► repo1 (local disk)
                      clamav (upload scanning) ◄──────────────────┘                  └► repo2 (offsite S3, encrypted)
                      object storage: provider S3 in India (documents) ──rclone──► offsite bucket
+
+api, worker ──proxy network (internal)──► egress-proxy (Squid, allow-list) ──► Vertex asia-south1, Sarvam, S3
 
 obs network (internal): otel-collector ─► OpenObserve (30 d hot, 400 d on S3)
                         GlitchTip (+ its own Postgres, Valkey), node-exporter, cAdvisor, postgres-exporter
@@ -28,7 +30,8 @@ Admin access: Tailscale only (SSH, OpenObserve, GlitchTip, CrowdSec LAPI). Ops V
 
 | Piece | Where | Notes |
 |---|---|---|
-| Stack definition | `deploy/compose.prod.yml` | Six networks: `edge`, `data`, `obs`, `sec`, `edge-metrics` (internal; Caddy and the collector only), `egress` (no inter-container traffic). Only Caddy publishes ports. |
+| Stack definition | `deploy/compose.prod.yml` | Eight networks: `edge` (Caddy only, internet-facing), `app` (internal; Caddy, web, api), `proxy` (internal; api, worker, egress-proxy), `data`, `obs`, `sec`, `edge-metrics` (internal; Caddy and the collector only), `egress` (no inter-container traffic). Only Caddy publishes ports. |
+| Egress | `deploy/egress-proxy/` | Squid forward proxy. The api and worker have no direct internet route: `HTTPS_PROXY` sends their HTTPS through it, and it tunnels only to the hosts in `allowlist.txt` (Vertex `asia-south1`, its OAuth token endpoint, Sarvam, the S3 endpoint). |
 | Edge | `deploy/caddy/` | Custom Caddy 2.11.9 build with CrowdSec bouncer + AppSec and rate limiting. |
 | Database | `deploy/postgres/` | pgvector 1.0.0 on Postgres 17 with pgBackRest 2.60. Runs as uid 999 with no capabilities. |
 | Telemetry | `deploy/otel/collector.yaml` | Masks Aadhaar, ABHA, mobile numbers, e-mail and tokens before export. |
