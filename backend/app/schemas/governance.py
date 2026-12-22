@@ -68,6 +68,7 @@ class AuditEntry(BaseModel):
     resource_id: uuid.UUID | None = None
     break_glass: bool = False
     reason: str | None = None
+    outcome: int | None = None
 
 
 class AuditListResponse(BaseModel):

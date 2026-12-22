@@ -165,9 +165,10 @@ def grant_consent(
         expires_at=expires_at,
     )
     db.add(consent)
-    db.commit()
-    db.refresh(consent)
+    db.flush()
 
+    # Same transaction: the consent and its audit row commit together, and a
+    # failed audit write means no consent is recorded (fail closed).
     record_access(
         db,
         actor=granted_by,
@@ -175,7 +176,10 @@ def grant_consent(
         resource_type="consent",
         resource_id=consent.id,
         patient_id=patient_id,
+        details={"scope": scope},
     )
+    db.commit()
+    db.refresh(consent)
     return consent
 
 
@@ -198,8 +202,7 @@ def revoke_consent(
         consent.status = ConsentStatus.revoked
         consent.revoked_at = _now()
         db.add(consent)
-        db.commit()
-        db.refresh(consent)
+        db.flush()
 
     record_access(
         db,
@@ -210,6 +213,8 @@ def revoke_consent(
         patient_id=patient_id,
         reason=reason,
     )
+    db.commit()
+    db.refresh(consent)
     return consent
 
 
@@ -257,6 +262,9 @@ def require_consent(
         break_glass=True,
         reason=break_glass_reason,
     )
+    # Committed before any data is disclosed: the override is on record even
+    # if the read itself later fails.
+    db.commit()
     return ConsentDecision(
         True, REASON_BREAK_GLASS, decision.consent_id, break_glass=True
     )

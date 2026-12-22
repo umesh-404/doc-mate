@@ -36,6 +36,7 @@ from app.governance import (
     revoke_consent,
 )
 from app.governance.audit import (
+    AuditWriteError,
     get_patient_access_history,
     get_recent_access,
     normalize_reason,
@@ -268,7 +269,17 @@ def test_audit_row_persists_only_ids_and_enums(db, patient, actor) -> None:
         if isinstance(value, AuditAction):
             continue
         if isinstance(value, str):
-            assert name in {"actor_role", "resource_type", "reason"}
+            assert name in {
+                "actor_role",
+                "resource_type",
+                "reason",
+                # Integrity/context columns: hex digests and request metadata.
+                "prev_hash",
+                "row_hash",
+                "request_id",
+                "client_ip",
+                "user_agent",
+            }
             assert len(value) <= 64
 
 
@@ -313,23 +324,32 @@ def test_consent_changes_are_themselves_audited(db, patient, actor) -> None:
     assert AuditAction.consent_revoke in actions
 
 
-def test_record_access_never_raises_into_the_request_path(patient) -> None:
+def test_record_access_fails_closed(patient) -> None:
+    """An audit row that cannot be written stops the audited action.
+
+    (Before the security hardening this swallowed the error and let the read
+    proceed unaudited; compliance requires the opposite.)
+    """
+
     class BrokenSession:
+        info: dict = {}
+
+        def get_bind(self):
+            raise RuntimeError("db is down")
+
         def add(self, obj):
             raise RuntimeError("db is down")
 
         def rollback(self):
             raise RuntimeError("still down")
 
-    assert (
+    with pytest.raises(AuditWriteError):
         record_access(
             BrokenSession(),
             actor=None,
             action=AuditAction.view_patient,
             patient_id=patient.id,
         )
-        is None
-    )
 
 
 def test_recent_access_is_capped_and_newest_first(db, patient, actor) -> None:
