@@ -21,8 +21,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.api._consent import consent_gate
+from app.core import ratelimit
+from app.core.security import require_action
+from app.db.models import AuditAction, ConsentScope
 from app.db.session import get_db
+from app.governance import audited
 from app.language import is_stub_mode, plain_language, stub_note, translate_sections
 from app.rag.summary import generate_patient_summary
 from app.schemas.summary import Section, SummaryItem, SummaryRead
@@ -49,7 +53,12 @@ def _load_sections(db: Session, patient_id: uuid.UUID) -> list[dict]:
 @router.get(
     "/{patient_id}/summary/translated",
     response_model=SummaryRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("summary.translate"),
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        Depends(consent_gate(AuditAction.view_summary, scope=ConsentScope.summary_only)),
+        audited(AuditAction.view_summary, resource_type="summary_translation"),
+    ],
 )
 def get_translated_summary(
     patient_id: uuid.UUID,
@@ -93,7 +102,12 @@ def get_translated_summary(
 
 @router.get(
     "/{patient_id}/summary/plain",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("summary.translate"),
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        Depends(consent_gate(AuditAction.view_summary, scope=ConsentScope.summary_only)),
+        audited(AuditAction.view_summary, resource_type="summary_plain"),
+    ],
 )
 def get_plain_summary(
     patient_id: uuid.UUID,

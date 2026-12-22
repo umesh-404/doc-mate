@@ -18,9 +18,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
-from app.db.models import Patient
+from app.core.security import require_action
+from app.db.models import AuditAction, Patient
 from app.db.session import get_db
+from app.governance import audited
 from app.schemas.triage import QueueRead, TriageRead
 from app.triage.queue import build_queue, triage_patient
 from app.triage.scoring import TRIAGE_DISCLAIMER
@@ -31,7 +32,10 @@ router = APIRouter(tags=["triage"])
 @router.get(
     "/triage/queue",
     response_model=QueueRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("triage.queue"),
+        audited(AuditAction.view_triage, resource_type="triage_queue"),
+    ],
 )
 def get_triage_queue(
     db: Annotated[Session, Depends(get_db)],
@@ -46,7 +50,10 @@ def get_triage_queue(
 @router.get(
     "/patients/{patient_id}/triage",
     response_model=TriageRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("triage.patient"),
+        audited(AuditAction.view_triage, resource_type="triage"),
+    ],
 )
 def get_patient_triage(
     patient_id: uuid.UUID,

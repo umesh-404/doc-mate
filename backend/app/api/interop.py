@@ -18,14 +18,22 @@ import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
 from app.coding import map_condition, search as coding_search
-from app.core.security import get_current_user
-from app.db.models import AuditAction, ClinicalItem, Document, Encounter, Patient
+from app.core import ratelimit
+from app.core.security import require_action
+from app.db.models import (
+    AuditAction,
+    ClinicalItem,
+    ConsentScope,
+    Document,
+    Encounter,
+    Patient,
+)
 from app.db.session import get_db
 from app.governance import audited
 from app.fhir.abha import mock_identity
@@ -52,11 +60,11 @@ def _load_patient(db: Session, patient_id: uuid.UUID) -> Patient:
     "/patients/{patient_id}/fhir",
     response_model=FHIRBundle,
     dependencies=[
-        Depends(get_current_user),
+        require_action("fhir.export"),
         # Exporting the whole record is the most sensitive read in the API:
-        # gate it on consent, then log it as an export_fhir access.
-        Depends(consent_gate(AuditAction.export_fhir)),
-        Depends(audited(AuditAction.export_fhir, resource_type="patient")),
+        # gate it on full-record consent, then log it as an export_fhir access.
+        Depends(consent_gate(AuditAction.export_fhir, scope=ConsentScope.full_record)),
+        audited(AuditAction.export_fhir, resource_type="patient"),
     ],
 )
 def patient_fhir_bundle(
@@ -94,9 +102,17 @@ def patient_fhir_bundle(
 @router.get(
     "/abha/lookup",
     response_model=ABHALookup,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        # Returns a registered patient's name: reception/doctor only, rate
+        # limited against enumeration, and every lookup is audited (the ABHA
+        # id itself is never logged or stored in the audit row).
+        require_action("abha.lookup"),
+        ratelimit.rate_limit("abha_lookup", "rate_limit_lookup", per="user"),
+        audited(AuditAction.abha_lookup, resource_type="patient"),
+    ],
 )
 def abha_lookup(
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     abha_id: Annotated[str, Query(min_length=1, max_length=64)],
 ) -> ABHALookup:
@@ -110,6 +126,7 @@ def abha_lookup(
     ).scalars().first()
 
     if patient is not None:
+        request.state.audit_patient_id = patient.id
         return ABHALookup(
             abha_id=abha_id,
             name=patient.full_name,
@@ -125,7 +142,10 @@ def abha_lookup(
 @router.get(
     "/patients/{patient_id}/codes",
     response_model=list[ItemCodes],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("clinical.codes"),
+        audited(AuditAction.view_clinical_data, resource_type="clinical_codes"),
+    ],
 )
 def patient_codes(
     patient_id: uuid.UUID,
@@ -158,7 +178,7 @@ def patient_codes(
 @router.get(
     "/coding/search",
     response_model=list[CodeOut],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[require_action("coding.search")],
 )
 def coding_search_endpoint(
     term: Annotated[str, Query(min_length=1, max_length=128)],

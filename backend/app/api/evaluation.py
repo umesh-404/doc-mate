@@ -20,9 +20,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
-from app.db.models import Patient
+from app.core.security import require_action
+from app.db.models import AuditAction, Patient
 from app.db.session import get_db
+from app.governance import audited
 from app.eval.runner import (
     aggregate,
     evaluate_all,
@@ -43,7 +44,10 @@ router = APIRouter(tags=["evaluation"])
 @router.post(
     "/patients/{patient_id}/summary/evaluate",
     response_model=EvalRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("summary.evaluate"),
+        audited(AuditAction.view_evaluation, resource_type="summary_eval"),
+    ],
 )
 def evaluate_latest_summary(
     patient_id: uuid.UUID,
@@ -66,7 +70,10 @@ def evaluate_latest_summary(
 @router.get(
     "/patients/{patient_id}/summary/evaluation",
     response_model=EvalRead,
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("summary.evaluate"),
+        audited(AuditAction.view_evaluation, resource_type="summary_eval"),
+    ],
 )
 def get_latest_evaluation(
     patient_id: uuid.UUID,
@@ -89,7 +96,11 @@ def get_latest_evaluation(
 @router.get(
     "/evaluation/benchmark",
     response_model=BenchmarkRead,
-    dependencies=[Depends(get_current_user)],
+    # Hospital-wide sweep that returns patient names: doctors only, audited.
+    dependencies=[
+        require_action("evaluation.benchmark"),
+        audited(AuditAction.view_evaluation, resource_type="benchmark"),
+    ],
 )
 def get_benchmark(db: Annotated[Session, Depends(get_db)]) -> BenchmarkRead:
     """Run the benchmark sweep across every patient's latest summary."""

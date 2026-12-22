@@ -1,6 +1,8 @@
 """Patient routes: create, list, get.
 
-Creating a patient is a reception action; both roles may read patients.
+Reception and doctors register and read patients (docs/api/auth-admin.md).
+Every read is audited with its outcome; creation is audited in the same
+transaction as the insert.
 """
 
 from __future__ import annotations
@@ -8,15 +10,15 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
-from app.core.security import get_current_user, require_role
-from app.db.models import AuditAction, Patient, UserRole
+from app.core.security import CurrentUser, require_action
+from app.db.models import AuditAction, Patient
 from app.db.session import get_db
-from app.governance import audited
+from app.governance import audited, record_access
 from app.schemas.patient import PatientCreate, PatientRead
 
 router = APIRouter(prefix="/patients", tags=["patients"])
@@ -26,14 +28,25 @@ router = APIRouter(prefix="/patients", tags=["patients"])
     "",
     response_model=PatientRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_role(UserRole.reception))],
+    dependencies=[require_action("patient.create")],
 )
 def create_patient(
     payload: PatientCreate,
     db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
 ) -> Patient:
     patient = Patient(**payload.model_dump())
     db.add(patient)
+    db.flush()
+    record_access(
+        db,
+        actor=user,
+        action=AuditAction.create_patient,
+        resource_type="patient",
+        resource_id=patient.id,
+        patient_id=patient.id,
+        outcome=201,
+    )
     db.commit()
     db.refresh(patient)
     return patient
@@ -42,12 +55,15 @@ def create_patient(
 @router.get(
     "",
     response_model=list[PatientRead],
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("patient.list"),
+        audited(AuditAction.list_patients, resource_type="patient_list"),
+    ],
 )
 def list_patients(
     db: Annotated[Session, Depends(get_db)],
-    limit: int = 50,
-    offset: int = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Patient]:
     stmt = (
         select(Patient)
@@ -62,16 +78,14 @@ def list_patients(
     "/{patient_id}",
     response_model=PatientRead,
     dependencies=[
-        Depends(get_current_user),
+        require_action("patient.read"),
         # Consent is evaluated before the access is logged, so a denial is
         # recorded as a denial rather than as a successful view.
         Depends(consent_gate(AuditAction.view_patient)),
-        Depends(
-            audited(
-                AuditAction.view_patient,
-                resource_type="patient",
-                resource_param="patient_id",
-            )
+        audited(
+            AuditAction.view_patient,
+            resource_type="patient",
+            resource_param="patient_id",
         ),
     ],
 )

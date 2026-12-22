@@ -18,9 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
-from app.db.models import ClinicalItem, ClinicalItemKind, Patient
+from app.core.security import require_action
+from app.db.models import AuditAction, ClinicalItem, ClinicalItemKind, Patient
 from app.db.session import get_db
+from app.governance import audited
 from app.safety.interactions import check_allergy_conflicts, check_interactions
 
 router = APIRouter(prefix="/patients", tags=["safety"])
@@ -28,7 +29,10 @@ router = APIRouter(prefix="/patients", tags=["safety"])
 
 @router.get(
     "/{patient_id}/interactions",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[
+        require_action("clinical.interactions"),
+        audited(AuditAction.view_clinical_data, resource_type="interactions"),
+    ],
 )
 def get_interactions(
     patient_id: uuid.UUID,

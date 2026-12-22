@@ -47,7 +47,7 @@ from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.db.models import AuditAction, ConsentScope, Document, User
+from app.db.models import AuditAction, ConsentScope, Document, User, UserRole
 from app.governance import record_access, require_consent
 from app.governance.consent import REASON_ALLOWED, REASON_BREAK_GLASS
 
@@ -58,6 +58,9 @@ DENIAL_REASON_CODE = "consent_unavailable"
 
 #: Query parameter a caller uses to invoke the break-glass path.
 BREAK_GLASS_PARAM = "break_glass_reason"
+
+#: Only treating clinicians may override a missing consent.
+BREAK_GLASS_ROLES = frozenset({UserRole.doctor.value})
 
 
 def _as_uuid(value: Any) -> uuid.UUID | None:
@@ -106,6 +109,27 @@ def consent_gate(
         ),
     ) -> None:
         mode = settings.consent_mode
+        role = getattr(getattr(user, "role", None), "value", getattr(user, "role", None))
+        if break_glass_reason is not None and str(role) not in BREAK_GLASS_ROLES:
+            # Record the refused attempt (coded reason only), then refuse.
+            params = request.path_params or {}
+            record_access(
+                db,
+                actor=user,
+                action=AuditAction.break_glass,
+                resource_type="patient",
+                patient_id=_as_uuid(params.get(patient_param)),
+                reason=break_glass_reason,
+                outcome=status.HTTP_403_FORBIDDEN,
+            )
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "break_glass_forbidden",
+                    "message": "Only doctors may use break-glass access",
+                },
+            )
         if mode == "off":
             return
 
@@ -147,7 +171,12 @@ def consent_gate(
             resource_id=patient_id,
             patient_id=patient_id,
             reason=DENIAL_REASON_CODE,
+            # enforce: this row is the refusal. audit_only: the decision is
+            # recorded here and the request's real outcome lands on the
+            # route's own audit row, so none is claimed on this one.
+            outcome=status.HTTP_403_FORBIDDEN if mode == "enforce" else None,
         )
+        db.commit()
         logger.info(
             "consent decision mode=%s action=%s patient_id=%s reason=%s",
             mode,
@@ -159,6 +188,8 @@ def consent_gate(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
+                    "code": "consent_required",
+                    "message": "Patient consent is required for this record",
                     "error": "consent_required",
                     "reason": decision.reason,
                     "break_glass_param": BREAK_GLASS_PARAM,

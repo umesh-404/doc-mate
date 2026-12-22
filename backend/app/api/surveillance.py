@@ -21,8 +21,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import require_action
+from app.db.models import AuditAction
 from app.db.session import get_db
+from app.governance import audited
 from app.schemas.surveillance import (
     SurveillanceOverview,
     SurveillanceSignals,
@@ -33,7 +35,11 @@ from app.surveillance import aggregate
 router = APIRouter(
     prefix="/surveillance",
     tags=["surveillance"],
-    dependencies=[Depends(get_current_user)],
+    # Aggregate, k-anonymised counts only: doctors and admins.
+    dependencies=[
+        require_action("surveillance.read"),
+        audited(AuditAction.view_surveillance, resource_type="surveillance"),
+    ],
 )
 
 

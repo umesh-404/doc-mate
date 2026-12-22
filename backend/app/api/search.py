@@ -25,8 +25,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
-from app.core.security import get_current_user
-from app.db.models import AuditAction, Patient
+from app.core import ratelimit
+from app.core.security import require_action
+from app.db.models import AuditAction, ConsentScope, Patient
 from app.db.session import get_db
 from app.governance import audited
 from app.rag.retrieval import (
@@ -43,9 +44,11 @@ router = APIRouter(prefix="/patients", tags=["search"])
     "/{patient_id}/search",
     response_model=SearchResponse,
     dependencies=[
-        Depends(get_current_user),
-        Depends(consent_gate(AuditAction.view_patient)),
-        Depends(audited(AuditAction.view_patient, resource_type="patient")),
+        require_action("patient.search_record"),
+        # Embeds the query (an LLM/embedding call in provider mode).
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        Depends(consent_gate(AuditAction.search_record, scope=ConsentScope.full_record)),
+        audited(AuditAction.search_record, resource_type="patient"),
     ],
 )
 def search_patient_record(

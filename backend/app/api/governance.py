@@ -4,7 +4,10 @@ Implements the DPDP Act 2023 story for the demo: explicit, scoped,
 purpose-bound consent that can be revoked in real time, and an append-only
 access log that shows a patient exactly who opened their record and why.
 
-Nothing here returns patient content, so both roles may read the audit views.
+Nothing here returns patient content. Consent is recorded and revoked by
+doctors (a clinical attestation); reception may read whether consent exists.
+The per-patient audit view is for doctors and admins, the hospital-wide view
+for admins (docs/api/auth-admin.md).
 """
 
 from __future__ import annotations
@@ -15,11 +18,12 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
-from app.db.models import Patient, User
+from app.core.security import require_action
+from app.db.models import AuditAction, Patient, User
 from app.db.session import get_db
 from app.governance.audit import (
     MAX_AUDIT_ROWS,
+    audited,
     get_patient_access_history,
     get_recent_access,
     iter_audit_entries,
@@ -55,11 +59,12 @@ def _require_patient(db: Session, patient_id: uuid.UUID) -> Patient:
     "/patients/{patient_id}/consent",
     response_model=ConsentRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[audited(AuditAction.consent_grant, resource_type="consent")],
 )
 def create_consent(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, require_action("consent.grant")],
     payload: ConsentGrantRequest | None = Body(default=None),
 ) -> ConsentRead:
     """Record explicit patient consent. Supersedes any earlier active consent.
@@ -79,11 +84,15 @@ def create_consent(
     return ConsentRead.model_validate(consent)
 
 
-@router.delete("/patients/{patient_id}/consent", response_model=ConsentRead)
+@router.delete(
+    "/patients/{patient_id}/consent",
+    response_model=ConsentRead,
+    dependencies=[audited(AuditAction.consent_revoke, resource_type="consent")],
+)
 def delete_consent(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, require_action("consent.revoke")],
     payload: ConsentRevokeRequest | None = Body(default=None),
     reason: str | None = Query(default=None, max_length=64),
 ) -> ConsentRead:
@@ -105,11 +114,15 @@ def delete_consent(
     return ConsentRead.model_validate(consent)
 
 
-@router.get("/patients/{patient_id}/consent", response_model=ConsentRead | None)
+@router.get(
+    "/patients/{patient_id}/consent",
+    response_model=ConsentRead | None,
+    dependencies=[audited(AuditAction.view_consent, resource_type="consent")],
+)
 def read_consent(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, require_action("consent.read")],
 ) -> ConsentRead | None:
     """Return the patient's most recent consent record.
 
@@ -126,11 +139,15 @@ def read_consent(
 # ---------------------------------------------------------------------------
 # Audit trail
 # ---------------------------------------------------------------------------
-@router.get("/patients/{patient_id}/audit", response_model=AuditListResponse)
+@router.get(
+    "/patients/{patient_id}/audit",
+    response_model=AuditListResponse,
+    dependencies=[audited(AuditAction.view_audit, resource_type="audit_log")],
+)
 def read_patient_audit(
     patient_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, require_action("audit.patient")],
 ) -> AuditListResponse:
     """Who accessed this patient's record, most recent first (max 200)."""
     _require_patient(db, patient_id)
@@ -138,10 +155,14 @@ def read_patient_audit(
     return AuditListResponse(entries=list(iter_audit_entries(db, entries)))
 
 
-@router.get("/audit/recent", response_model=AuditListResponse)
+@router.get(
+    "/audit/recent",
+    response_model=AuditListResponse,
+    dependencies=[audited(AuditAction.view_audit, resource_type="audit_log")],
+)
 def read_recent_audit(
     db: Annotated[Session, Depends(get_db)],
-    user: Annotated[User, Depends(get_current_user)],
+    user: Annotated[User, require_action("audit.recent")],
     limit: int = Query(default=50, ge=1, le=MAX_AUDIT_ROWS),
 ) -> AuditListResponse:
     """Hospital-wide recent access, most recent first. Contains no patient content."""

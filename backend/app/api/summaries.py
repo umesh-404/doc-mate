@@ -14,8 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
-from app.core.security import get_current_user
-from app.db.models import AuditAction, Patient, Summary
+from app.core import ratelimit
+from app.core.security import require_action
+from app.db.models import AuditAction, ConsentScope, Patient, Summary
 from app.db.session import get_db, get_sessionmaker
 from app.governance import audited
 from app.rag.summary import build_summary_read, generate_patient_summary
@@ -38,10 +39,10 @@ def _run_summary(patient_id: uuid.UUID, language: str | None) -> None:
     response_model=SummaryGenerateResponse,
     status_code=status.HTTP_202_ACCEPTED,
     dependencies=[
-        Depends(get_current_user),
-        Depends(
-            audited(AuditAction.generate_summary, resource_type="summary")
-        ),
+        require_action("summary.generate"),
+        # LLM-backed: bounded per user.
+        ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
+        audited(AuditAction.generate_summary, resource_type="summary"),
     ],
 )
 def create_summary(
@@ -62,9 +63,9 @@ def create_summary(
     "/{patient_id}/summary",
     response_model=SummaryRead,
     dependencies=[
-        Depends(get_current_user),
-        Depends(consent_gate(AuditAction.view_summary)),
-        Depends(audited(AuditAction.view_summary, resource_type="summary")),
+        require_action("summary.read"),
+        Depends(consent_gate(AuditAction.view_summary, scope=ConsentScope.summary_only)),
+        audited(AuditAction.view_summary, resource_type="summary"),
     ],
 )
 def get_summary(
