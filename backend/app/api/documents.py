@@ -13,20 +13,24 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
-    Request,
     Depends,
     File,
     Form,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fastapi.concurrency import run_in_threadpool
-
 from app.api._consent import consent_gate
+from app.core.scoping import (  # platform: facility scope
+    check_patient_access,
+    load_scope,
+    require_patient_access,
+)
 from app.core.security import CurrentUser, require_action
 from app.core.storage import build_storage_key, put_object
 from app.core.uploads import DOCUMENT_KINDS, validated_upload
@@ -42,6 +46,7 @@ from app.db.models import (
 )
 from app.db.session import get_db
 from app.governance import audited, record_access
+from app.opd.review import mark_item_verified  # platform: verification provenance
 from app.schemas.document import (
     ClinicalItemRead,
     DocumentDetail,
@@ -49,13 +54,6 @@ from app.schemas.document import (
     VerifyRequest,
 )
 from app.workers.tasks import enqueue_ingestion
-
-from app.core.scoping import (  # platform: facility scope
-    check_patient_access,
-    load_scope,
-    require_patient_access,
-)
-from app.opd.review import mark_item_verified  # platform: verification provenance
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 

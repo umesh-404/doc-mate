@@ -23,8 +23,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
-from app.coding import map_condition, search as coding_search
+from app.coding import map_condition
+from app.coding import search as coding_search
 from app.core import ratelimit
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import (
     AuditAction,
@@ -35,13 +37,11 @@ from app.db.models import (
     Patient,
 )
 from app.db.session import get_db
-from app.governance import audited
 from app.fhir.abha import mock_identity
 from app.fhir.builder import build_patient_bundle
+from app.governance import audited
 from app.schemas.coding import CodeOut, ItemCodes
 from app.schemas.fhir import ABHALookup, FHIRBundle
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(tags=["interop"])
 

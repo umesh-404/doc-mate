@@ -8,12 +8,12 @@ voice path always returns a usable stub transcription.
 from __future__ import annotations
 
 from app.language import (
+    glossary,
     is_stub_mode,
     plain_language,
     translate_sections,
     translate_text,
 )
-from app.language import glossary
 from app.voice import transcribe
 
 

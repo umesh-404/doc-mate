@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     cookie_domain: str | None = None
     # None -> secure in production/staging, plain http allowed elsewhere.
     cookie_secure: bool | None = None
+    # Path of the refresh cookie. Behind a proxy that serves the API under a
+    # prefix (Caddy strips /api), set this to "/api/auth" so the browser sends
+    # the cookie to /api/auth/refresh.
+    refresh_cookie_path: str = "/auth"
 
     # Passwords, lockout and MFA --------------------------------------------
     password_min_length: int = 15

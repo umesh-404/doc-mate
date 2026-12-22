@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.consult import pipeline
 from app.core import ratelimit
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import CurrentUser, require_action
 from app.core.uploads import AUDIO_KINDS, validated_upload
 from app.db.models import AuditAction, ConsultNote, ConsultNoteStatus, Patient, User
@@ -46,8 +47,6 @@ from app.schemas.consult import (
     ConsultNoteRead,
     ConsultVerifyRequest,
 )
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(tags=["consult"])
 

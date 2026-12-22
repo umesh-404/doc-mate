@@ -24,16 +24,14 @@ from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
 from app.core import ratelimit
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
-from app.db.models import AuditAction, ConsentScope
+from app.db.models import AuditAction, ConsentScope, Summary
 from app.db.session import get_db
 from app.governance import audited
 from app.language import is_stub_mode, plain_language, stub_note, translate_sections
-from app.db.models import Summary
 from app.rag.summary import latest_summary
 from app.schemas.summary import Section, SummaryItem, SummaryRead
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(prefix="/patients", tags=["language"])
 

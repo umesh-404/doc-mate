@@ -1,0 +1,14 @@
+# Lint configuration for the backend (CI runs `ruff check`).
+target-version = "py311"
+line-length = 100
+extend-exclude = [".venv", "alembic/versions"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "BLE"]
+ignore = [
+    "B008",   # FastAPI declares dependencies as call defaults: Depends(...), Query(...)
+]
+
+[lint.per-file-ignores]
+# pytest fixtures are imported from the harness and re-declared as parameters.
+"tests/**" = ["F811", "F401"]

@@ -18,20 +18,19 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.security import require_action
-from app.db.models import AuditAction, Patient
-from app.db.session import get_db
-from app.governance import audited
-from app.schemas.triage import QueueRead, TriageRead
-from app.triage.queue import build_queue, triage_patient
-from app.triage.scoring import TRIAGE_DISCLAIMER
-
 from app.core.scoping import (  # platform: facility scope
     PatientScope,
     get_patient_scope,
     require_patient_access,
 )
+from app.core.security import require_action
+from app.db.models import AuditAction, Patient
+from app.db.session import get_db
+from app.governance import audited
 from app.opd.queue import todays_active_visits  # platform
+from app.schemas.triage import QueueRead, TriageRead
+from app.triage.queue import build_queue, triage_patient
+from app.triage.scoring import TRIAGE_DISCLAIMER
 
 router = APIRouter(tags=["triage"])
 

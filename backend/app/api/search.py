@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
 from app.core import ratelimit
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import AuditAction, ConsentScope, Patient
 from app.db.session import get_db
@@ -36,8 +37,6 @@ from app.rag.retrieval import (
     semantic_search,
 )
 from app.schemas.search import SearchHit, SearchRequest, SearchResponse
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(prefix="/patients", tags=["search"])
 

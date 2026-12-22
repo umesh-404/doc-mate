@@ -18,6 +18,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import AuditAction, Patient, User
 from app.db.session import get_db
@@ -39,8 +40,6 @@ from app.schemas.governance import (
     ConsentRead,
     ConsentRevokeRequest,
 )
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(tags=["governance"])
 

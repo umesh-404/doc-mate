@@ -51,8 +51,9 @@ def _pg_engine():
     if not TEST_DATABASE_URL:
         yield None
         return
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
 
     engine = create_engine(TEST_DATABASE_URL, future=True)
     with engine.begin() as conn:

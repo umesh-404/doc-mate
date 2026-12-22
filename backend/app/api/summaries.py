@@ -16,15 +16,14 @@ from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
 from app.core import ratelimit
-from app.core.security import get_current_user, require_action
+from app.core.scoping import require_patient_access  # platform: facility scope
+from app.core.security import require_action
 from app.db.models import AuditAction, ConsentScope, Patient, Summary
-from app.db.session import get_db, get_sessionmaker
+from app.db.session import get_db
 from app.governance import audited
 from app.rag.summary import build_summary_read
-from app.workers.tasks import enqueue_summary
 from app.schemas.summary import SummaryGenerateResponse, SummaryRead
-
-from app.core.scoping import require_patient_access  # platform: facility scope
+from app.workers.tasks import enqueue_summary
 
 router = APIRouter(prefix="/patients", tags=["summaries"])
 

@@ -18,13 +18,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import AuditAction, ClinicalItem, ClinicalItemKind, Patient
 from app.db.session import get_db
 from app.governance import audited
 from app.safety.interactions import check_allergy_conflicts, check_interactions
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(prefix="/patients", tags=["safety"])
 

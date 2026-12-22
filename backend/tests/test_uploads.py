@@ -155,7 +155,7 @@ def test_read_limited_streams_in_chunks():
     import asyncio
     import io
 
-    from fastapi import UploadFile, HTTPException
+    from fastapi import HTTPException, UploadFile
 
     upload = UploadFile(file=io.BytesIO(b"x" * (3 * uploads.CHUNK_SIZE)), filename="a")
     with pytest.raises(HTTPException) as info:

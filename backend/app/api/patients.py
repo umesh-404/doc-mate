@@ -15,11 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
-from app.core.security import CurrentUser, require_action
-from app.db.models import AuditAction, Patient
-from app.db.session import get_db
-from app.governance import audited, record_access
-from app.schemas.patient import PatientCreate, PatientRead
 
 # --- platform: facility scoping (app.core.scoping) -------------------------
 from app.core.scoping import (
@@ -28,7 +23,13 @@ from app.core.scoping import (
     get_patient_scope,
     require_patient_access,
 )
+from app.core.security import CurrentUser, require_action
+from app.db.models import AuditAction, Patient
+from app.db.session import get_db
+from app.governance import audited, record_access
 from app.opd.patients import assign_new_patient_identity
+from app.schemas.patient import PatientCreate, PatientRead
+
 # ---------------------------------------------------------------------------
 
 router = APIRouter(prefix="/patients", tags=["patients"])

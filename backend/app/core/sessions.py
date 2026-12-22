@@ -226,7 +226,7 @@ def set_auth_cookies(response: Response, issued: IssuedTokens) -> None:
         REFRESH_COOKIE,
         issued.refresh_token,
         max_age=settings.refresh_token_days * 86400,
-        path=REFRESH_COOKIE_PATH,
+        path=settings.refresh_cookie_path or REFRESH_COOKIE_PATH,
         httponly=True,
         **common,
     )
@@ -243,7 +243,7 @@ def set_auth_cookies(response: Response, issued: IssuedTokens) -> None:
 
 def clear_auth_cookies(response: Response) -> None:
     domain = settings.cookie_domain or None
-    for name, path in ((ACCESS_COOKIE, "/"), (REFRESH_COOKIE, REFRESH_COOKIE_PATH), (CSRF_COOKIE, "/")):
+    for name, path in ((ACCESS_COOKIE, "/"), (REFRESH_COOKIE, settings.refresh_cookie_path or REFRESH_COOKIE_PATH), (CSRF_COOKIE, "/")):
         response.delete_cookie(
             name, path=path, domain=domain, secure=settings.cookies_secure, samesite="lax"
         )

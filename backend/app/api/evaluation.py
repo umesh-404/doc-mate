@@ -20,10 +20,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import AuditAction, Patient
 from app.db.session import get_db
-from app.governance import audited
 from app.eval.runner import (
     aggregate,
     evaluate_all,
@@ -31,14 +31,13 @@ from app.eval.runner import (
     latest_evaluation,
     latest_summary,
 )
+from app.governance import audited
 from app.schemas.evaluation import (
     BenchmarkMeans,
     BenchmarkRead,
     BenchmarkRow,
     EvalRead,
 )
-
-from app.core.scoping import require_patient_access  # platform: facility scope
 
 router = APIRouter(tags=["evaluation"])
 

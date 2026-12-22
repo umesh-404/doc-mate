@@ -298,7 +298,6 @@ Each of these is a package under `backend/app/`, deterministic and offline by de
 doc-mate/
 ├── README.md
 ├── .env.example                  # project-wide reference for every env var
-├── .env.production.example
 ├── render.yaml                   # Render blueprint (backend)
 ├── deploy/fly.toml               # Fly.io alternative
 ├── .github/workflows/ci.yml

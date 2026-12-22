@@ -47,6 +47,9 @@ x-app-env: &app-env
   CONSENT_ENFORCEMENT: ${CONSENT_ENFORCEMENT:-enforce}
   CORS_ORIGINS: https://${DOMAIN:?DOMAIN is required}
   COOKIE_SECURE: "true"
+  # Caddy serves the API under /api (prefix stripped), so the browser must
+  # send the refresh cookie to /api/auth/refresh.
+  REFRESH_COOKIE_PATH: /api/auth
   CLAMAV_HOST: clamav
   CLAMAV_PORT: "3310"
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
@@ -159,6 +162,10 @@ services:
     image: ${IMAGE_REGISTRY}/docmate-web:${IMAGE_TAG:?IMAGE_TAG is required}
     environment:
       NODE_ENV: production
+      # Server-side session check (/auth/me) goes straight to the API over
+      # the compose network; the browser uses same-origin /api via Caddy.
+      API_INTERNAL_URL: http://api:8000
+      HOSPITAL_NAME: ${HOSPITAL_NAME:-}
     tmpfs:
       - /tmp:size=64m
       - /app/.next/cache:size=256m,uid=1000,gid=1000
