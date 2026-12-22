@@ -110,6 +110,7 @@ def _capture_sync(
         audio=audio_bytes or None,
         audio_filename=audio_filename,
         text=text,
+        actor=user,  # audit row commits with the drafted note
     )
 
 
@@ -119,6 +120,7 @@ def _capture_sync(
     status_code=status.HTTP_201_CREATED,
     dependencies=[
         require_action("consult.capture"),
+        Depends(require_patient_access()),  # facility scope
         ratelimit.rate_limit("llm", "rate_limit_llm", per="user"),
         audited(AuditAction.capture_consult, resource_type="consult_note"),
     ],
@@ -205,6 +207,7 @@ def get_consult_note(
     response_model=ConsultNoteDetail,
     dependencies=[
         require_action("consult.verify"),
+        Depends(require_patient_access(via_model=ConsultNote, via_param="note_id")),  # facility scope
         audited(
             AuditAction.verify_consult,
             resource_type="consult_note",
@@ -216,6 +219,7 @@ def verify_consult_note(
     request: Request,
     note_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
+    user: CurrentUser,
     payload: ConsultVerifyRequest | None = None,
 ) -> ConsultNoteDetail:
     """The human-in-the-loop gate.
@@ -238,5 +242,6 @@ def verify_consult_note(
         note,
         item_indexes=payload.item_indexes if payload else None,
         edits=payload.edits if payload else None,
+        actor=user,  # audit row commits with the accepted items
     )
     return _detail(note)

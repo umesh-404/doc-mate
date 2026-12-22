@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.consult.structure import SECTION_KEYS, SECTION_TITLES, structure_note
 from app.core.storage import build_storage_key, put_object
 from app.db.models import (
+    AuditAction,
     ClinicalItem,
     ClinicalItemKind,
     ConsultNote,
@@ -36,6 +38,7 @@ from app.db.models import (
     DocumentStatus,
     DocumentType,
 )
+from app.governance.audit import record_access
 
 logger = logging.getLogger("docmate.consult")
 
@@ -106,12 +109,17 @@ def process_note(
     audio: bytes | None = None,
     audio_filename: str | None = None,
     text: str | None = None,
+    actor: Any = None,
 ) -> ConsultNote:
     """Run the note from ``captured`` through to ``drafted`` (or ``failed``).
 
     ``text`` (typed or pasted consultation content) wins when supplied; audio is
     transcribed otherwise. Failure is loud: the note lands in ``failed`` with a
     content-free ``error_reason`` rather than a confident, empty draft.
+
+    With ``actor`` the ``capture_consult`` audit row is written in the same
+    transaction as the transcript and draft, so the content is never stored
+    without its audit row (and vice versa).
     """
     note.status = ConsultNoteStatus.transcribing
     db.add(note)
@@ -145,6 +153,16 @@ def process_note(
         )
 
     db.add(note)
+    if actor is not None:
+        record_access(
+            db,
+            actor=actor,
+            action=AuditAction.capture_consult,
+            resource_type="consult_note",
+            resource_id=note.id,
+            patient_id=note.patient_id,
+            outcome=201,
+        )
     db.commit()
     db.refresh(note)
     logger.info("consult note %s -> status=%s", note.id, note.status.value)
@@ -268,6 +286,7 @@ def verify_note(
     *,
     item_indexes: list[int] | None = None,
     edits: dict | None = None,
+    actor: Any = None,
 ) -> ConsultNote:
     """Accept the doctor's chosen proposed items into the patient's record.
 
@@ -276,6 +295,9 @@ def verify_note(
     doctor can correct a misheard dose before it is stored. Accepted items become
     ``ClinicalItem`` rows with ``verified=True``, cited to the consultation
     document, and thereby feed the next visit's snapshot.
+
+    With ``actor`` the ``verify_consult`` audit row commits in the same
+    transaction as the accepted items.
     """
     payload = note_payload(note)
     proposed = payload["proposed_items"]
@@ -323,6 +345,15 @@ def verify_note(
 
     note.status = ConsultNoteStatus.verified
     db.add(note)
+    if actor is not None:
+        record_access(
+            db,
+            actor=actor,
+            action=AuditAction.verify_consult,
+            resource_type="consult_note",
+            resource_id=note.id,
+            patient_id=note.patient_id,
+        )
     db.commit()
     db.refresh(note)
     logger.info(
