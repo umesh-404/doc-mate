@@ -1,46 +1,87 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 /**
- * Keyboard shortcuts tuned for a five-minute consult: the doctor should never
- * have to reach for the mouse to move through a snapshot.
- *
- * Handlers are keyed by a lowercase `event.key`. Keys are deliberately NOT
- * captured while the user is typing (input / textarea / select / any
- * contenteditable host), or while a modifier is held, so nothing is hijacked.
+ * Single-key shortcuts (j/k, /, ?, n). Ignored while typing in a field and
+ * while a modal is open. WCAG 2.1.4: users can turn them off; the choice is
+ * remembered on this device.
  */
 
-export type ShortcutMap = Record<string, (event: KeyboardEvent) => void>;
+const DISABLED_KEY = "dm_shortcuts_off";
+const listeners = new Set<() => void>();
 
-/** True when focus is somewhere the user could be typing. */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return false;
+function readDisabled(): boolean {
+  try {
+    return window.localStorage.getItem(DISABLED_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
+export function setShortcutsDisabled(off: boolean): void {
+  try {
+    if (off) window.localStorage.setItem(DISABLED_KEY, "1");
+    else window.localStorage.removeItem(DISABLED_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  for (const fn of listeners) fn();
+}
+
+export function useShortcutsDisabled(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    readDisabled,
+    () => false,
+  );
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return Boolean(target.closest("[role=combobox],[role=spinbutton],[role=textbox]"));
+}
+
+export type ShortcutMap = Partial<Record<string, (e: KeyboardEvent) => void>>;
+
 export function useShortcuts(map: ShortcutMap, enabled = true): void {
-  // Keep the latest handlers without re-binding the listener each render.
+  const disabled = useShortcutsDisabled();
   const ref = useRef(map);
-  ref.current = map;
-
   useEffect(() => {
-    if (!enabled) return;
+    ref.current = map;
+  });
+  useEffect(() => {
+    if (!enabled || disabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e.target)) return;
+      if (document.querySelector("[role=dialog][aria-modal=true]")) return;
+      const fn = ref.current[e.key];
+      if (fn) {
+        e.preventDefault();
+        fn(e);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled, disabled]);
+}
 
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
-
-      const handler = ref.current[event.key.toLowerCase()];
-      if (!handler) return;
-      event.preventDefault();
-      handler(event);
-    }
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
+/** Move focus between elements marked data-nav-item inside a container. */
+export function moveFocus(container: HTMLElement | null, delta: 1 | -1): void {
+  if (!container) return;
+  const items = Array.from(container.querySelectorAll<HTMLElement>("[data-nav-item]"));
+  if (items.length === 0) return;
+  const current = items.findIndex((el) => el === document.activeElement || el.contains(document.activeElement));
+  const next = items[Math.max(0, Math.min(items.length - 1, current === -1 ? 0 : current + delta))];
+  next?.focus();
+  next?.scrollIntoView({ block: "nearest" });
 }
