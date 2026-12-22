@@ -217,3 +217,122 @@ export const feedbackStats = {
 };
 
 export const displayBoard = { department: { name: "General Medicine OPD" }, now_serving: ["GM-012"], next: ["GM-013", "GM-014", "GM-015", "GM-016"], updated_at: "2026-12-22T04:31:00Z" };
+
+/* ---- data-principal requests and incidents (docs/api/compliance.md) ---- */
+
+const NOW = Date.now();
+const at = (hours: number) => new Date(NOW + hours * 3600_000).toISOString();
+
+function request(over: Record<string, unknown>) {
+  return {
+    id: "dr-0",
+    patient_id: P,
+    patient_ref: P,
+    facility_id: "f-1",
+    patient_name: "Lakshmi Narayanan",
+    patient_uhid: "GDH-MDU-000123",
+    kind: "access",
+    status: "received",
+    requester_relationship: "self",
+    requester_name: null,
+    requester_contact: null,
+    verification_method: "photo_id_in_person",
+    details: null,
+    payload: null,
+    received_at: at(-48),
+    due_at: at(24 * 28),
+    due_basis: "hospital_policy",
+    overdue: false,
+    closed_at: null,
+    resolution: null,
+    linked_item_ids: null,
+    patient_restricted: false,
+    retention_until: null,
+    created_at: at(-48),
+    ...over,
+  };
+}
+
+export const dataRequests = [
+  request({ id: "dr-griev", kind: "grievance", received_at: at(-24 * 95), due_at: at(-24 * 5), due_basis: "dpdp_rule_14_3", overdue: true, patient_name: "Ramesh Gupta", patient_uhid: "GDH-MDU-000201", patient_id: patients[1]!.id, patient_ref: patients[1]!.id, details: "My report was shown to another patient's relative at the counter." }),
+  request({ id: "dr-erase", kind: "erasure", status: "in_review", received_at: at(-24 * 6), due_at: at(24 * 24), details: "Moving to another state; please stop using my records." }),
+  request({ id: "dr-access" }),
+  request({ id: "dr-done", kind: "access", status: "fulfilled", received_at: at(-24 * 20), due_at: at(24 * 10), closed_at: at(-24 * 18), patient_name: "Fatima Sheikh", patient_uhid: "GDH-MDU-000377", patient_id: patients[3]!.id, patient_ref: patients[3]!.id }),
+];
+
+export const requestEvents: Record<string, unknown[]> = {
+  "dr-erase": [
+    { at: at(-24 * 6), actor_role: "reception", event: "created", to_status: "received", note: null },
+    { at: at(-24 * 5), actor_role: "admin", event: "in_review", from_status: "received", to_status: "in_review", note: "Identity confirmed at the desk." },
+  ],
+};
+
+function incident(over: Record<string, unknown>) {
+  return {
+    id: "inc-0",
+    facility_id: "f-1",
+    title: "Lost laptop with exported OPD reports",
+    description: null,
+    category: "data_leak",
+    severity: "high",
+    status: "open",
+    detected_at: at(-2),
+    occurred_at: null,
+    personal_data_breach: true,
+    affected_principals_estimate: 40,
+    data_categories: null,
+    cert_in_due_at: at(4),
+    cert_in_reported_at: null,
+    cert_in_reference: null,
+    board_intimated_at: null,
+    board_report_due_at: at(70),
+    board_report_at: null,
+    board_reference: null,
+    principals_notified_at: null,
+    principals_notified_count: null,
+    principals_channel: null,
+    contained_at: null,
+    closed_at: null,
+    obligations: [
+      { obligation: "cert_in_report", authority: "CERT-In", due_at: at(4), due_rule: "within 6 hours of noticing (CERT-In Directions 2022)", done_at: null, done: false, overdue: false, late: false },
+      { obligation: "board_intimation", authority: "Data Protection Board", due_at: null, due_rule: "without delay (DPDP Rules 2025, rule 7)", done_at: null, done: false, overdue: false, late: false },
+      { obligation: "board_detailed_report", authority: "Data Protection Board", due_at: at(70), due_rule: "within 72 hours of becoming aware (DPDP Rules 2025, rule 7)", done_at: null, done: false, overdue: false, late: false },
+      { obligation: "principal_notification", authority: "Data principals", due_at: null, due_rule: "without delay (DPDP Rules 2025, rule 7)", done_at: null, done: false, overdue: false, late: false },
+    ],
+    ...over,
+  };
+}
+
+export const incidents = [
+  incident({ id: "inc-laptop" }),
+  incident({
+    id: "inc-phish",
+    title: "Phishing e-mail to OPD staff",
+    category: "identity_theft_phishing",
+    severity: "medium",
+    status: "closed",
+    detected_at: at(-24 * 9),
+    personal_data_breach: false,
+    cert_in_due_at: at(-24 * 9 + 6),
+    cert_in_reported_at: at(-24 * 9 + 3),
+    closed_at: at(-24 * 7),
+    board_report_due_at: null,
+    obligations: [
+      { obligation: "cert_in_report", authority: "CERT-In", due_at: at(-24 * 9 + 6), due_rule: "within 6 hours of noticing (CERT-In Directions 2022)", done_at: at(-24 * 9 + 3), done: true, overdue: false, late: false },
+    ],
+  }),
+];
+
+export const incidentMeta = {
+  categories: ["unauthorised_access", "data_breach", "data_leak", "malicious_code", "identity_theft_phishing", "other"],
+  cert_in_hours: 6,
+  board_report_hours: 72,
+};
+
+export const notificationsDue = (incidents[0]!.obligations as { obligation: string; due_at: string | null }[]).map((o) => ({
+  ...o,
+  incident_id: "inc-laptop",
+  title: incidents[0]!.title,
+  severity: "high",
+  seconds_left: o.due_at ? Math.round((Date.parse(o.due_at) - NOW) / 1000) : null,
+}));

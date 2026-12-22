@@ -48,7 +48,7 @@ describe.each([
   it("uses no all-caps words outside known abbreviations", () => {
     for (const [key, value] of Object.entries(target)) {
       const caps = (value.match(/\b[A-Z]{3,}\b/g) ?? []).filter(
-        (w) => !["OPD", "ABHA", "UHID", "FHIR", "PDF", "HbA1c", "MFA"].includes(w),
+        (w) => !["OPD", "ABHA", "UHID", "FHIR", "PDF", "HbA1c", "MFA", "JSON", "CERT", "DPDP"].includes(w),
       );
       expect(caps, key).toEqual([]);
     }

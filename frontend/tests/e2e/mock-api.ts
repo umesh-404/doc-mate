@@ -62,6 +62,12 @@ export async function mockApi(page: Page, role: Role): Promise<MockLog> {
     }
     if (path === "/patients/duplicate-check") return json(route, 200, { candidates: [], abha_registered_elsewhere: false });
     if (/^\/patients\/[^/]+\/observations$/.test(path)) return json(route, 200, fx.observations);
+    const pdr = /^\/patients\/([^/]+)\/data-requests$/.exec(path);
+    if (pdr) {
+      if (method === "GET") return json(route, 200, fx.dataRequests.filter((r) => r.patient_id === pdr[1]));
+      const b = req.postDataJSON() as Record<string, unknown>;
+      return json(route, 201, { ...fx.dataRequests[2], id: "dr-new", ...b, status: "received" });
+    }
     if (path === "/patients" && method === "POST") return json(route, 201, { ...fx.patients[3], id: "new-patient", ...(req.postDataJSON() as object) });
     const pm = /^\/patients\/([^/]+)$/.exec(path);
     if (pm) {
@@ -133,6 +139,48 @@ export async function mockApi(page: Page, role: Role): Promise<MockLog> {
       return json(route, 201, { user: { ...fx.adminUsers[1]!, id: "u-new", ...b, must_change_password: true, mfa_enabled: false, last_login_at: null }, temporary_password: "plum-orbit-ledger-4821" });
     }
     if (path === "/admin/feedback") return json(route, 200, fx.feedbackStats);
+
+    // Data-principal requests and incidents.
+    if (path === "/data-requests") {
+      const status = url.searchParams.get("status");
+      const overdue = url.searchParams.get("overdue") === "true";
+      const items = fx.dataRequests.filter((r) => (!status || r.status === status) && (!overdue || r.overdue));
+      return json(route, 200, { total: items.length, items });
+    }
+    const drq = /^\/data-requests\/([^/]+)(\/transition|\/notes|\/export\.html|\/export)?$/.exec(path);
+    if (drq) {
+      const r = fx.dataRequests.find((x) => x.id === drq[1]);
+      if (!r) return json(route, 404, { detail: { code: "not_found", message: "Not found" } });
+      const detail = { ...r, events: fx.requestEvents[r.id] ?? [{ at: r.received_at, actor_role: "reception", event: "created", to_status: "received", note: null }] };
+      if (drq[2] === "/transition") {
+        const b = req.postDataJSON() as { to_status: string };
+        return json(route, 200, { request: { ...r, status: b.to_status, retention_until: r.kind === "erasure" ? "2029-12-22" : null, patient_restricted: r.kind === "erasure" }, result: {} });
+      }
+      if (drq[2] === "/notes") return json(route, 200, detail);
+      if (drq[2] === "/export.html") return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html lang=en><title>Copy</title><h1>Your health record</h1></html>" });
+      if (drq[2] === "/export") return json(route, 200, { summary: { name: r.patient_name } });
+      return json(route, 200, detail);
+    }
+    if (path === "/incidents/meta") return json(route, 200, fx.incidentMeta);
+    if (path === "/incidents/notifications-due") return json(route, 200, fx.notificationsDue);
+    if (path === "/incidents" && method === "GET") return json(route, 200, fx.incidents);
+    if (path === "/incidents" && method === "POST") {
+      const b = req.postDataJSON() as Record<string, unknown>;
+      return json(route, 201, { ...fx.incidents[0], id: "inc-new", ...b });
+    }
+    const inc = /^\/incidents\/([^/]+)$/.exec(path);
+    if (inc) {
+      const i = fx.incidents.find((x) => x.id === inc[1]) ?? { ...fx.incidents[0], id: inc[1] };
+      const events = [{ at: i.detected_at, event: "created", note: null }];
+      if (method === "PATCH") {
+        const b = req.postDataJSON() as Record<string, unknown>;
+        const obligations = (i.obligations as { obligation: string }[]).map((o) =>
+          o.obligation === "cert_in_report" && b.cert_in_reported_at ? { ...o, done: true, done_at: b.cert_in_reported_at } : o,
+        );
+        return json(route, 200, { ...i, ...b, obligations, events: [...events, { at: new Date().toISOString(), event: "cert_in_reported_at", note: null }] });
+      }
+      return json(route, 200, { ...i, events });
+    }
     if (/^\/departments\/[^/]+\/display-tokens$/.test(path)) {
       if (method === "GET") return json(route, 200, [{ id: "dt-0", department_id: "dep-gen", label: "Hall A TV", created_at: "2026-12-01T00:00:00Z", expires_at: "2026-12-31T00:00:00Z", revoked_at: null, active: true }]);
       return json(route, 201, { id: "dt-1", token: "tok-demo", url_path: "/display/tok-demo", expires_at: "2027-06-22T00:00:00Z", label: null });

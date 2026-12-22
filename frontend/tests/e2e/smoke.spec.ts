@@ -257,3 +257,82 @@ test("language switch re-renders the shell in Hindi with native labels", async (
   await expect(page.locator("html")).toHaveAttribute("lang", "hi");
   await expect(page.getByRole("heading", { name: "मरीज़" })).toBeVisible();
 });
+
+test("reception logs a data request from the patient record", async ({ page, context }) => {
+  await signIn(context, "reception");
+  const log = await mockApi(page, "reception");
+  await page.goto(`/reception/patients/${P}`);
+  const panel = page.getByTestId("data-rights");
+  await expect(panel.getByRole("heading", { name: "Data rights" })).toBeVisible();
+  await expect(panel.getByText("Erasure")).toBeVisible();
+  await panel.getByRole("button", { name: "Log a data request" }).click();
+  const dialog = page.getByRole("dialog", { name: "Log a data request" });
+  // Submitting empty shows errors only now, and focus moves to the first one.
+  await dialog.getByRole("button", { name: "Log request" }).click();
+  await expect(dialog.getByRole("combobox", { name: /Request/ })).toBeFocused();
+  await dialog.getByRole("combobox", { name: /Request/ }).click();
+  await page.getByRole("option", { name: "Access" }).click();
+  await expect(dialog.getByText("A copy of what the hospital holds")).toBeVisible();
+  await dialog.getByRole("combobox", { name: /How identity was checked/ }).click();
+  await page.getByRole("option", { name: "ABHA OTP" }).click();
+  await axe(page);
+  await dialog.getByRole("button", { name: "Log request" }).click();
+  await expect(dialog).toBeHidden();
+  const write = log.writes.find((w) => w.path === `/patients/${P}/data-requests`);
+  expect(write?.csrf).toBe("csrf-test");
+  expect(write?.body).toMatchObject({ kind: "access", verification_method: "abha_otp", requester_relationship: "self" });
+});
+
+test("grievance officer works the data-request queue", async ({ page, context }) => {
+  await signIn(context, "admin");
+  const log = await mockApi(page, "admin");
+  await page.goto("/admin/data-requests");
+  await expect(page.getByRole("heading", { name: "Data requests", level: 1 })).toBeVisible();
+  const table = page.getByTestId("request-table");
+  await expect(table.getByRole("row")).toHaveCount(4); // header + 3 open
+  await expect(table.getByRole("row").filter({ hasText: "Ramesh Gupta" })).toContainText("Overdue");
+  await axe(page);
+  await table.getByRole("button", { name: /Lakshmi Narayanan/ }).first().click();
+  const detail = page.getByTestId("request-detail");
+  await expect(detail.getByRole("heading", { name: "Erasure" })).toBeVisible();
+  await expect(detail.getByTestId("request-trail")).toContainText("Identity confirmed at the desk.");
+  await detail.getByRole("button", { name: "Fulfil", exact: true }).last().click();
+  const confirm = page.getByRole("dialog", { name: "Restrict the record" });
+  await expect(confirm).toBeVisible();
+  await axe(page);
+  await confirm.getByRole("button", { name: "Restrict the record" }).click();
+  await expect(confirm).toBeHidden();
+  expect(log.writes.find((w) => w.path === "/data-requests/dr-erase/transition")?.body).toMatchObject({ to_status: "fulfilled", legal_hold: false });
+  await page.keyboard.press("Escape");
+  await page.getByRole("radio", { name: "Fulfilled" }).click();
+  await table.getByRole("button", { name: /Fatima Sheikh/ }).click();
+  await expect(page.getByRole("link", { name: "Open printable copy" })).toHaveAttribute("href", "/api/data-requests/dr-done/export.html");
+});
+
+test("incidents show the CERT-In clock and record a report", async ({ page, context }) => {
+  await signIn(context, "admin");
+  const log = await mockApi(page, "admin");
+  await page.goto("/admin/incidents");
+  const due = page.getByTestId("notifications-due");
+  await expect(due.getByText("Report to CERT-In")).toBeVisible();
+  await expect(due.getByText(/Due in 4 hours/)).toBeVisible();
+  await expect(due.getByText("Without delay").first()).toBeVisible();
+  await axe(page);
+  await page.getByRole("button", { name: "Record an incident" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record an incident" });
+  await dialog.getByRole("button", { name: "Record incident" }).click();
+  await expect(dialog.getByText("Describe what happened.")).toBeVisible();
+  await dialog.getByLabel("What happened, in one line").fill("Ransomware on the lab PC");
+  await dialog.getByRole("combobox", { name: /CERT-In category/ }).click();
+  await page.getByRole("option", { name: /Malicious code/ }).click();
+  await axe(page);
+  await dialog.getByRole("button", { name: "Record incident" }).click();
+  await expect(dialog).toBeHidden();
+  expect(log.writes.find((w) => w.path === "/incidents" && w.method === "POST")?.body).toMatchObject({ title: "Ransomware on the lab PC", category: "malicious_code" });
+  const detail = page.getByTestId("incident-detail");
+  const cert = detail.locator('[data-obligation="cert_in_report"]');
+  await cert.getByLabel("Reference number").fill("CERTIN-2026-1");
+  await cert.getByRole("button", { name: "Record as done" }).click();
+  await expect(cert.getByText(/^Done /)).toBeVisible();
+  expect(log.writes.find((w) => w.method === "PATCH")?.body).toMatchObject({ cert_in_reference: "CERTIN-2026-1" });
+});

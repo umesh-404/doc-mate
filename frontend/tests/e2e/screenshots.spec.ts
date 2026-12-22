@@ -20,6 +20,8 @@ const screens: { name: string; role: Role; path: string }[] = [
   { name: "record", role: "reception", path: `/reception/patients/${P}` },
   { name: "queue", role: "doctor", path: "/doctor" },
   { name: "audit", role: "admin", path: "/admin/audit" },
+  { name: "data-requests", role: "admin", path: "/admin/data-requests" },
+  { name: "incidents", role: "admin", path: "/admin/incidents" },
 ];
 const viewports = [
   { tag: "desktop", width: 1440, height: 900 },
