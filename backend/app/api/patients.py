@@ -10,8 +10,8 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api._consent import consent_gate
@@ -74,19 +74,48 @@ def create_patient(
     ],
 )
 def list_patients(
+    response: Response,
     db: Annotated[Session, Depends(get_db)],
     scope: Annotated[PatientScope, Depends(get_patient_scope)],
+    q: Annotated[str | None, Query(max_length=128)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Patient]:
-    stmt = (
-        select(Patient)
-        .order_by(Patient.created_at.desc(), Patient.id)
+    """Patients of the caller's facilities, newest first.
+
+    ``q`` matches the name as a case-insensitive substring, or the UHID, phone
+    number or ABHA id exactly. ``X-Total-Count`` carries the number of matches
+    before ``limit``/``offset``.
+    """
+    stmt = apply_patient_scope(select(Patient), scope)  # platform
+    term = (q or "").strip()
+    if term:
+        stmt = stmt.where(patient_search_clause(term))
+    total = db.execute(
+        select(func.count()).select_from(stmt.order_by(None).subquery())
+    ).scalar_one()
+    response.headers["X-Total-Count"] = str(int(total))
+    page = (
+        stmt.order_by(Patient.created_at.desc(), Patient.id)
         .limit(min(limit, 200))
         .offset(offset)
     )
-    stmt = apply_patient_scope(stmt, scope)  # platform
-    return list(db.execute(stmt).scalars().all())
+    return list(db.execute(page).scalars().all())
+
+
+def _like_escape(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def patient_search_clause(term: str):
+    """Name substring (case-insensitive, LIKE wildcards escaped) or an exact
+    UHID / phone / ABHA id."""
+    return or_(
+        Patient.full_name.ilike(f"%{_like_escape(term)}%", escape="\\"),
+        Patient.uhid == term,
+        Patient.phone == term,
+        Patient.abha_id == term,
+    )
 
 
 @router.get(

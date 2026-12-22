@@ -51,6 +51,9 @@ POLICY: dict[str, frozenset[str]] = {
     "evaluation.benchmark": frozenset({D}),
     "clinical.interactions": frozenset({D}),
     "clinical.codes": frozenset({D}),
+    "clinical.observations": frozenset({R, D}),
+    "summary.feedback": frozenset({D}),
+    "feedback.read": frozenset({A}),
     "coding.search": frozenset({R, D}),
     # Interoperability
     "fhir.export": frozenset({D}),
@@ -73,6 +76,7 @@ POLICY: dict[str, frozenset[str]] = {
     # Hospitals (handlers narrow non-admins to their own facilities/assignments)
     "facility.read": frozenset({R, D, A}),
     "staff.read": frozenset({R, D, A}),
+    "display.manage": frozenset({A}),
     # Accounts
     "users.list": frozenset({A}),
     "admin.users": frozenset({A}),
@@ -92,6 +96,8 @@ PUBLIC_PATHS: frozenset[str] = frozenset(
         "/docs/oauth2-redirect",
         "/redoc",
         "/openapi.json",
+        # Waiting-room screens: the display token in the path is the credential.
+        "/display/{token}",
     }
 )
 

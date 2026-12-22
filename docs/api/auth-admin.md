@@ -140,7 +140,7 @@ defined in `app/core/authz.py`:
 | `patient.search_record` |   | ✓ |   | `POST /patients/{id}/search`. Free-text search over the full record. |
 | `document.upload`       | ✓ | ✓ |   | `POST /documents`. Reception scans the papers patients bring. |
 | `document.list`         | ✓ | ✓ |   | `GET /documents?patient_id=`. Audited. |
-| `document.read`         | ✓ | ✓ |   | `GET /documents/{id}`. Consent scope `documents_only`. |
+| `document.read`         | ✓ | ✓ |   | `GET /documents/{id}`, `GET /documents/{id}/file` (streams the original). Consent scope `documents_only`. |
 | `document.verify`       | ✓ | ✓ |   | `POST /documents/{id}/verify`. Correct OCR fields. |
 | `summary.generate`      |   | ✓ |   | `POST /patients/{id}/summary`. LLM, rate-limited. |
 | `summary.read`          |   | ✓ |   | `GET /patients/{id}/summary`. Clinical content. |
@@ -149,6 +149,9 @@ defined in `app/core/authz.py`:
 | `evaluation.benchmark`  |   | ✓ |   | `GET /evaluation/benchmark`. |
 | `clinical.interactions` |   | ✓ |   | `GET /patients/{id}/interactions`. |
 | `clinical.codes`        |   | ✓ |   | `GET /patients/{id}/codes`. |
+| `clinical.observations` | ✓ | ✓ |   | `GET /patients/{id}/observations`. Lab and vital series for charts; reception checks what arrived. Consent scope `full_record`. |
+| `summary.feedback`      |   | ✓ |   | `POST /summaries/{id}/feedback`. The reading doctor flags wrong, missing or unclear content. |
+| `feedback.read`         |   |   | ✓ | `GET /admin/feedback`. Quality oversight: counts and codes only, no patient identity and no free-text notes. |
 | `coding.search`         | ✓ | ✓ |   | `GET /coding/search`. Terminology lookup with no PHI. |
 | `fhir.export`           |   | ✓ |   | `GET /patients/{id}/fhir`. Full-record export; reception may not export. |
 | `abha.lookup`           | ✓ | ✓ |   | `GET /abha/lookup`. Registration de-duplication. Rate-limited per user and audited with the matched patient. Admin gets 403, so no name leaks to a non-clinical role. |
@@ -167,12 +170,15 @@ defined in `app/core/authz.py`:
 | `surveillance.read`     |   | ✓ | ✓ | `/surveillance/*`. Aggregated, de-identified counts. |
 | `facility.read`         | ✓ | ✓ | ✓ | `GET /facilities`, `GET /facilities/{id}`, `GET /facilities/{id}/departments`. Non-admins see only facilities they are assigned to. |
 | `staff.read`            | ✓ | ✓ | ✓ | `GET /staff-assignments`. Non-admins see only their own assignments. |
+| `display.manage`        |   |   | ✓ | `POST`/`GET /departments/{id}/display-tokens`, `DELETE /display-tokens/{id}`. Issue and revoke waiting-room screen tokens. |
 | `users.list`            |   |   | ✓ | `GET /users` (legacy listing). |
 | `admin.users`           |   |   | ✓ | `/admin/users*`. Account management. |
 
 Public routes (no authentication): `/`, `/health`, `/health/live`,
-`/health/ready`, `/auth/login`, `/auth/refresh`, `/auth/logout`, and the
-docs routes outside production. Self-service routes (any signed-in user):
+`/health/ready`, `/auth/login`, `/auth/refresh`, `/auth/logout`,
+`/display/{token}` (the display token is the credential; token labels only,
+rate-limited per IP by `RATE_LIMIT_DISPLAY`), and the docs routes outside
+production. Self-service routes (any signed-in user):
 `/auth/me`, `/auth/change-password` and `/auth/mfa/*`.
 
 Responses: 401 means not signed in. 403 `insufficient_role` means the role
@@ -243,6 +249,7 @@ store itself fails, it fails open, and the failure is logged.
 | `RATE_LIMIT_MFA`     | `5/minute`  | per account or user on TOTP login, `/auth/mfa/setup`, `/auth/mfa/verify` and `/auth/mfa/disable` |
 | `RATE_LIMIT_LLM`     | `20/minute` | per user on summary generation, translation, record search, consult capture and transcription |
 | `RATE_LIMIT_LOOKUP`  | `30/minute` | per user on `/abha/lookup` |
+| `RATE_LIMIT_DISPLAY` | `120/minute` | per client IP on the public `GET /display/{token}` (a screen polling every 5 s uses 12) |
 
 A limited request gets 429 `rate_limited` with a `Retry-After` header.
 The client IP is `request.client.host`. Behind a reverse proxy, run uvicorn

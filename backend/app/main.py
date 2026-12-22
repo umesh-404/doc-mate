@@ -23,18 +23,24 @@ from app.api import (
     admin,
     auth,
     consult,
+    display,
     documents,
     evaluation,
+    feedback,
     governance,
+    hospitals,
     interop,
     language,
+    observations,
     patients,
+    queue,
     safety,
     search,
     summaries,
     surveillance,
     triage,
     users,
+    visits,
     voice,
 )
 from app.core.config import assert_safe_for_environment, settings
@@ -82,7 +88,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Request-ID"],
-    expose_headers=["X-Request-ID", "Retry-After"],
+    expose_headers=["X-Request-ID", "Retry-After", "X-Total-Count"],
 )
 app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(RequestContextMiddleware)
@@ -126,13 +132,13 @@ app.include_router(search.router)
 
 
 # --- platform: hospital model, OPD visits/queue, job + review routes --------
-from app.api import hospitals as _hospitals  # noqa: E402
-from app.api import queue as _queue  # noqa: E402
-from app.api import visits as _visits  # noqa: E402
-
-app.include_router(_hospitals.router)
-app.include_router(_visits.router)
-app.include_router(_queue.router)
+app.include_router(hospitals.router)
+app.include_router(visits.router)
+app.include_router(queue.router)
+# Wave 2: observation series, summary feedback, waiting-room display tokens.
+app.include_router(observations.router)
+app.include_router(feedback.router)
+app.include_router(display.router)
 # ---------------------------------------------------------------------------
 
 

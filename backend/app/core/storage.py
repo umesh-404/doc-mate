@@ -8,9 +8,13 @@ persisted in the database.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
 
 import boto3
 from botocore.client import Config
+from botocore.exceptions import ClientError
 
 from app.core.config import settings
 
@@ -52,3 +56,50 @@ def get_object(key: str) -> bytes:
     """Download and return the raw bytes stored under ``key``."""
     response = get_s3_client().get_object(Bucket=settings.s3_bucket, Key=key)
     return response["Body"].read()
+
+
+#: Bytes per chunk when streaming an object to a client.
+STREAM_CHUNK_BYTES = 64 * 1024
+
+#: S3 error codes that mean "no such object".
+_MISSING_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
+
+
+class ObjectNotFound(LookupError):
+    """The key does not exist in the bucket."""
+
+
+@dataclass
+class ObjectStream:
+    """An open object body; iterate it for chunks, always close it."""
+
+    body: Any  # botocore.response.StreamingBody
+    content_length: int | None
+
+    def chunks(self, chunk_size: int = STREAM_CHUNK_BYTES) -> Iterator[bytes]:
+        """Yield the object in ``chunk_size`` pieces, closing the body at the end
+        (or when the consumer stops early)."""
+        try:
+            yield from self.body.iter_chunks(chunk_size)
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        self.body.close()
+
+
+def open_object(key: str) -> ObjectStream:
+    """Start a GET for ``key`` without reading the body into memory.
+
+    Raises :class:`ObjectNotFound` for a missing key; other storage errors
+    propagate (callers answer 502).
+    """
+    try:
+        response = get_s3_client().get_object(Bucket=settings.s3_bucket, Key=key)
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        if code in _MISSING_CODES:
+            raise ObjectNotFound(key) from exc
+        raise
+    length = response.get("ContentLength")
+    return ObjectStream(body=response["Body"], content_length=int(length) if length is not None else None)

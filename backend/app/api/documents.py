@@ -8,8 +8,10 @@ doctor sees the summary (human-in-the-loop, PROJECT.md section 4).
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import (
     APIRouter,
@@ -22,17 +24,20 @@ from fastapi import (
     status,
 )
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from app.api._consent import consent_gate
+from app.core import uploads
 from app.core.scoping import (  # platform: facility scope
     check_patient_access,
     load_scope,
     require_patient_access,
 )
 from app.core.security import CurrentUser, require_action
-from app.core.storage import build_storage_key, put_object
+from app.core.storage import ObjectNotFound, build_storage_key, open_object, put_object
 from app.core.uploads import DOCUMENT_KINDS, validated_upload
 from app.db.models import (
     AuditAction,
@@ -106,12 +111,12 @@ def _store_document(
     key = build_storage_key(str(patient_id), filename)
     try:
         put_object(key, data, mime)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - any storage failure is a clean 502
         # Never leak object/PHI content into the error; fail loud but clean.
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Object storage upload failed",
-        )
+        ) from exc
 
     document = Document(
         patient_id=patient_id,
@@ -290,3 +295,101 @@ def verify_document(
     db.commit()
     db.refresh(document)
     return _detail(db, document)
+
+
+#: Content types a stored document may be served inline as (the sniffed
+#: upload types). Anything else is served as an opaque download.
+INLINE_TYPES = frozenset(
+    k.mime
+    for k in (uploads.PDF, uploads.JPEG, uploads.PNG, uploads.WEBP, uploads.HEIC, uploads.TEXT)
+)
+_UNSAFE_FILENAME = re.compile(r"[^A-Za-z0-9._ -]+")
+
+
+def content_disposition(filename: str | None, *, inline: bool = True) -> str:
+    """``inline; filename="<ascii>"; filename*=UTF-8''<encoded>`` (RFC 6266).
+
+    The quoted ``filename`` is reduced to safe ASCII (no quotes, backslashes or
+    control characters, so the header cannot be split); ``filename*`` carries
+    the stored name percent-encoded for clients that understand it.
+    """
+    name = (filename or "").strip() or "document"
+    ascii_name = _UNSAFE_FILENAME.sub("_", name).strip(" .") or "document"
+    kind = "inline" if inline else "attachment"
+    return f"{kind}; filename=\"{ascii_name[:120]}\"; filename*=UTF-8''{quote(name[:120], safe='')}"
+
+
+@router.get(
+    "/{document_id}/file",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"application/pdf": {}, "image/*": {}}}},
+    dependencies=[
+        require_action("document.read"),
+        Depends(require_patient_access(document_param="document_id")),  # facility scope
+        Depends(
+            consent_gate(
+                AuditAction.view_document,
+                scope=ConsentScope.documents_only,
+                document_param="document_id",
+            )
+        ),
+        audited(
+            AuditAction.view_document,
+            resource_type="document_file",
+            resource_param="document_id",
+        ),
+    ],
+)
+def get_document_file(
+    request: Request,
+    document_id: uuid.UUID,
+    db: Annotated[Session, Depends(get_db)],
+) -> StreamingResponse:
+    """Stream the original uploaded file.
+
+    A sync route, so FastAPI runs it (and the blocking S3 GET) in the
+    threadpool. The object body is never read into memory: Starlette iterates
+    the sync chunk generator in the threadpool as it sends. The audit row is
+    committed before the first byte is sent.
+    """
+    document = db.get(Document, document_id)
+    if document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_not_found", "message": "Document not found"},
+        )
+    request.state.audit_patient_id = document.patient_id
+    if not document.storage_key:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_file_missing", "message": "No stored file for this document"},
+        )
+    try:
+        stream = open_object(document.storage_key)
+    except ObjectNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "document_file_missing", "message": "No stored file for this document"},
+        ) from exc
+    except Exception as exc:  # noqa: BLE001 - any storage failure is a clean 502, never a leak
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "storage_unavailable", "message": "Object storage read failed"},
+        ) from exc
+
+    media_type = document.content_type if document.content_type in INLINE_TYPES else None
+    headers = {
+        "Content-Disposition": content_disposition(document.filename, inline=media_type is not None),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if stream.content_length is not None:
+        headers["Content-Length"] = str(stream.content_length)
+    return StreamingResponse(
+        stream.chunks(),
+        media_type=media_type or "application/octet-stream",
+        headers=headers,
+        # Backstop: release the S3 connection even if the client disconnects
+        # before the generator finishes (closing twice is harmless).
+        background=BackgroundTask(stream.close),
+    )
