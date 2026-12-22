@@ -41,12 +41,14 @@ same-origin `/api/*`.
 
 ## Structure
 
-- `app/` routes: `/login`, `/account/password`, `(app)/reception/*`,
-  `(app)/doctor/*`, `(app)/admin/*`; `/design-system` in development only.
+- `app/` routes: `/login`, `(app)/account/{password,mfa}`, `(app)/reception/*`,
+  `(app)/doctor/*`, `(app)/admin/*`, public `/display/[token]` (waiting-room
+  TV); `/design-system` in development only.
 - `proxy.ts` coarse route protection on session cookies; `(app)/layout.tsx`
   verifies the session with the API.
-- `lib/api/*` typed client. Functions marked PENDING BACKEND call endpoints the
-  API does not have yet; screens show "not available on this server yet".
+- `lib/api/*` typed client, one module per API area. If the API is older
+  than the frontend (a route answers 404 `not_found_route`), the screen says
+  so instead of failing; `TODO(contract)` marks shapes still to be confirmed.
 - `lib/labs/parse.ts` structured lab observations to trend series.
 - `lib/offline/*` AES-GCM encrypted cache and outbox, wiped on sign-out.
 - `components/ui` design system, `components/clinical` snapshot, labs, sources.
