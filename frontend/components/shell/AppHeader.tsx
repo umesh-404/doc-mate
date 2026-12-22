@@ -80,10 +80,10 @@ export function AppHeader({
             <rect width="20" height="20" rx="4" fill="var(--primary)" />
             <path d="M5 10h3l1.5-3.5 2 7L13 10h2" fill="none" stroke="var(--on-primary)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span className="text-dense font-semibold text-ink">{m.app.name}</span>
+          <span className="text-dense font-semibold whitespace-nowrap text-ink max-[380px]:sr-only">{m.app.name}</span>
         </Link>
-        <span aria-hidden className="h-4 w-px shrink-0 bg-line" />
-        <p className="flex min-w-0 shrink items-baseline gap-1.5 text-label">
+        <span aria-hidden className="h-4 w-px shrink-0 bg-line max-sm:hidden" />
+        <p className="flex min-w-0 shrink items-baseline gap-1.5 text-label max-sm:hidden">
           <span className="truncate text-ink-2">{hospital ?? m.app.hospitalFallback}</span>
           <span className="shrink-0 text-ink-3">· {m.roles[role]}</span>
         </p>

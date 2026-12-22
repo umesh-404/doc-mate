@@ -150,7 +150,7 @@ export function LabTile({
     <div
       className={cn(
         "flex min-w-0 flex-col gap-1.5 border-line bg-surface px-3 py-2.5",
-        selected && "bg-primary-wash/60 [box-shadow:inset_0_-2px_0_var(--primary)]",
+        selected && "[box-shadow:inset_0_-3px_0_var(--primary)]",
       )}
     >
       <button
@@ -158,12 +158,6 @@ export function LabTile({
         data-nav-item
         aria-pressed={selected}
         onClick={onSelect}
-        aria-label={t(m.labs.sparklineLabel, {
-          name: series.label,
-          value: formatNumber(latest.value, tag),
-          unit: series.unit,
-          date: formatDate(latest.date, tag),
-        })}
         className="flex flex-col items-start gap-1 text-left outline-offset-4"
       >
         <span className="text-label text-ink-2" lang="en">
@@ -188,7 +182,7 @@ export function LabTile({
       <span className="flex flex-wrap items-center gap-1.5">
         <span className="tabular text-micro text-ink-3">{formatDate(latest.date, tag)}</span>
         {!latest.verified ? <span className="text-micro text-pencil">· {m.snapshot.notVerified}</span> : null}
-        <CitationChip citation={citationFor(latest.documentId)} quote={`${series.label} ${latest.value}`} />
+        <CitationChip citation={citationFor(latest.documentId)} quote={`${series.label} ${latest.value}`} className="max-w-full" />
       </span>
     </div>
   );

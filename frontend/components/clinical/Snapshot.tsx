@@ -455,7 +455,7 @@ function DocumentsMini({ documents }: { documents: DocumentRead[] | undefined })
       {documents.length === 0 ? <p className="mt-2 text-dense text-ink-3">{m.documents.empty}</p> : null}
       <ul className="mt-2 divide-y divide-line">
         {documents.slice(0, 12).map((d) => (
-          <li key={d.id} className="flex items-center justify-between gap-2 py-1.5">
+          <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1.5">
             <CitationChip
               citation={{ document_id: d.id, label: `${m.documents.types[d.doc_type]} · ${formatDateTime(d.created_at, tag).split(",")[0]}` }}
             />

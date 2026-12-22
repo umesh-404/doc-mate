@@ -54,7 +54,8 @@ export function LabPanel({
   return (
     <div className="flex flex-col gap-4">
       {series.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-px overflow-hidden rounded-card border border-line bg-line">
+        <div className="overflow-hidden rounded-card border border-line bg-surface">
+          <div className="-mr-px -mb-px grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] [&>*]:border-r [&>*]:border-b [&>*]:border-line">
           {series.map((s) => (
             <LabTile
               key={`${s.key}|${s.unit}`}
@@ -64,6 +65,7 @@ export function LabPanel({
               citationFor={docLabel}
             />
           ))}
+        </div>
         </div>
       ) : null}
 

@@ -283,9 +283,8 @@ function ItemRow({
         ) : null}
         {item.date ? <span className="tabular text-micro text-ink-3">{formatDate(item.date, tag)}</span> : null}
         <span className="ml-auto flex items-center gap-1.5">
-          <span className="sr-only">{m.verify.confidenceLabel}:</span>
           <StatusTag size="sm" tone={band === "high" ? "neutral" : band === "check" ? "pencil" : "warning"} icon={band === "high" ? "none" : undefined}>
-            {m.verify.confidence[band]}
+            {m.verify.confidenceLabel}: {m.verify.confidence[band]}
           </StatusTag>
         </span>
       </div>

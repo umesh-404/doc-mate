@@ -136,7 +136,7 @@ export function RegisterForm() {
             <ul className="mt-1 list-disc pl-5 text-dense">
               {errorKeys.map((k) => (
                 <li key={k}>
-                  <a href={`#${ids[k]}`} className="text-critical underline underline-offset-2">
+                  <a href={`#${ids[k]}`} className="inline-block min-h-6 py-0.5 text-critical underline underline-offset-2">
                     {messages[k]}
                   </a>
                 </li>
