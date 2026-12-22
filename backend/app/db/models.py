@@ -477,6 +477,12 @@ class AuditAction(str, enum.Enum):
     user_mfa_reset = "user_mfa_reset"
     list_users = "list_users"
     audit_verify = "audit_verify"
+    # Added in migration 0006 (feedback + waiting-room display).
+    summary_feedback = "summary_feedback"
+    view_feedback = "view_feedback"
+    display_token_create = "display_token_create"
+    display_token_revoke = "display_token_revoke"
+    list_display_tokens = "list_display_tokens"
 
 
 class Consent(TimestampMixin, Base):

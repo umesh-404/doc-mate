@@ -32,8 +32,9 @@ class TimestampMixin:
 
 
 # Import models so their tables register on Base.metadata. Kept at the bottom
-# to avoid circular imports. noqa: E402/F401 are intentional.
-from app.db import (
-    models,  # noqa: E402,F401
-    security_models,  # noqa: E402,F401
+# to avoid circular imports, hence the E402/F401 suppressions.
+from app.db import (  # noqa: E402
+    feedback_display_models,  # noqa: F401
+    models,  # noqa: F401
+    security_models,  # noqa: F401
 )
