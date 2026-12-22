@@ -18,6 +18,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
 from app.db.models import AuditAction, Patient, User
@@ -84,6 +85,10 @@ def create_consent(
         purpose=body.purpose,
         granted_by=user,
         expires_at=body.expires_at,
+        notice_version=body.notice_version or (settings.consent_notice_version if body.notice_language else None),
+        notice_language=body.notice_language,
+        purposes=body.purposes,
+        consenting_party=body.consenting_party,
     )
     return ConsentRead.model_validate(consent)
 
@@ -105,13 +110,19 @@ def delete_consent(
 ) -> ConsentRead:
     """Revoke consent in real time. Writes a ``consent_revoke`` audit row.
 
+    Reception may take a withdrawal at the desk: withdrawing must be as easy
+    as giving consent (DPDP Act s.6(4)), and it only ever narrows access.
+
     ``reason`` may be passed as a query parameter or in the body (some HTTP
     clients drop DELETE bodies). 404 when the patient has no consent on record.
     """
     _require_patient(db, patient_id)
     body_reason = payload.reason if payload else None
+    channel = payload.channel if payload and payload.channel else (
+        "desk" if getattr(user.role, "value", user.role) == "reception" else "doctor"
+    )
     consent = revoke_consent(
-        db, patient_id, reason=body_reason or reason, actor=user
+        db, patient_id, reason=body_reason or reason, actor=user, channel=channel
     )
     if consent is None:
         raise HTTPException(

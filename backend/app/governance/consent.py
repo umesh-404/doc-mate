@@ -134,6 +134,10 @@ def grant_consent(
     purpose: str | None = None,
     granted_by: Any = None,
     expires_at: datetime | None = None,
+    notice_version: str | None = None,
+    notice_language: str | None = None,
+    purposes: list[str] | None = None,
+    consenting_party: str | None = None,
 ) -> Consent:
     """Record explicit consent, superseding any earlier active consent.
 
@@ -163,6 +167,10 @@ def grant_consent(
         granted_by_user_id=granted_by_id if isinstance(granted_by_id, uuid.UUID) else None,
         granted_at=_now(),
         expires_at=expires_at,
+        notice_version=notice_version,
+        notice_language=notice_language,
+        purposes=list(purposes) if purposes else None,
+        consenting_party=consenting_party,
     )
     db.add(consent)
     db.flush()
@@ -189,6 +197,7 @@ def revoke_consent(
     *,
     reason: str | None = None,
     actor: Any = None,
+    channel: str | None = None,
 ) -> Consent | None:
     """Revoke consent in real time. Returns the revoked row, or ``None``.
 
@@ -201,6 +210,7 @@ def revoke_consent(
     if consent.status == ConsentStatus.granted:
         consent.status = ConsentStatus.revoked
         consent.revoked_at = _now()
+        consent.withdrawal_channel = channel
         db.add(consent)
         db.flush()
 
@@ -212,6 +222,7 @@ def revoke_consent(
         resource_id=consent.id,
         patient_id=patient_id,
         reason=reason,
+        details={"channel": channel} if channel else None,
     )
     db.commit()
     db.refresh(consent)

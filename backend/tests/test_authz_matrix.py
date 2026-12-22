@@ -137,9 +137,17 @@ def test_route_enforces_the_role_matrix(client, role_users, method, path, route)
 
 def test_matrix_key_decisions():
     p = authz.POLICY
-    # Reception may not record or revoke consent, read consult notes, or export FHIR.
-    for action in ("consent.grant", "consent.revoke", "consult.read", "consult.capture", "fhir.export"):
+    # Reception may not record consent, read consult notes, or export FHIR.
+    for action in ("consent.grant", "consult.read", "consult.capture", "fhir.export"):
         assert "reception" not in p[action], action
+    # ...but may take a withdrawal: as easy as giving (DPDP Act s.6(4)).
+    assert "reception" in p["consent.revoke"]
+    # Data-principal requests: the desk logs them, only the grievance officer
+    # (admin) decides them; doctors are not part of the workflow.
+    assert p["data_request.process"] == {"admin"}
+    assert "doctor" not in p["data_request.create"]
+    for action in ("retention.run", "incident.manage", "incident.read"):
+        assert p[action] == {"admin"}, action
     # Admin is not a clinical role: no patient content.
     for action in ("patient.read", "patient.list", "document.read", "summary.read", "fhir.export", "abha.lookup", "consult.read"):
         assert "admin" not in p[action], action

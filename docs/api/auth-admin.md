@@ -179,7 +179,17 @@ defined in `app/core/authz.py`:
 | `abha.lookup`           | ✓ | ✓ |   | `GET /abha/lookup`. Registration de-duplication. Rate-limited per user and audited with the matched patient. Only patients of the caller's facilities are matched; any other id gets the mock identity. Admin gets 403, so no name leaks to a non-clinical role. |
 | `consent.read`          | ✓ | ✓ |   | `GET /patients/{id}/consent`. Reception may see the status so it can ask. |
 | `consent.grant`         |   | ✓ |   | `POST /patients/{id}/consent`. Recorded by the clinician, not the desk. |
-| `consent.revoke`        |   | ✓ |   | `DELETE /patients/{id}/consent`. |
+| `consent.revoke`        | ✓ | ✓ |   | `DELETE /patients/{id}/consent`. Withdrawal must be as easy as giving consent (DPDP Act s.6(4)), so the desk can take it; it only narrows access. Facility-scoped. |
+| `consent.notice`        | ✓ | ✓ | ✓ | `GET /consent/notice`, `GET /consent/notice.html`. The rule 3 notice in en/hi/ta/te. No patient data. |
+| `data_request.create`   | ✓ |   | ✓ | `POST /patients/{id}/data-requests`. The desk logs an access, correction, erasure, grievance or nomination request after checking identity. Facility-scoped; also allowed on restricted records. |
+| `data_request.list`     | ✓ |   | ✓ | `GET /patients/{id}/data-requests`, `GET /data-requests`. Requests at the user's facilities. |
+| `data_request.read`     | ✓ |   | ✓ | `GET /data-requests/{id}` with its event trail. |
+| `data_request.export`   | ✓ |   | ✓ | `GET /data-requests/{id}/export`, `.../export.html`. Only for a fulfilled access request. The one place admin sees record content, because the grievance officer fulfils s.11 requests; every export is audited as `data_export`. |
+| `data_request.process`  |   |   | ✓ | `POST /data-requests/{id}/transition`, `POST /data-requests/{id}/notes`. The grievance officer / DPO decides requests; erasure restricts the record. |
+| `retention.read`        |   |   | ✓ | `GET /admin/retention`. Policy, next-run preview, audit checkpoints. Counts only. |
+| `retention.run`         |   |   | ✓ | `POST /admin/retention/run` (`dry_run` defaults to true). |
+| `incident.read`         |   |   | ✓ | `GET /incidents`, `GET /incidents/{id}`, `GET /incidents/meta`, `GET /incidents/notifications-due`. |
+| `incident.manage`       |   |   | ✓ | `POST /incidents`, `PATCH /incidents/{id}`. Breach register with the CERT-In and DPDP rule 7 clocks. |
 | `audit.patient`         |   | ✓ | ✓ | `GET /patients/{id}/audit`. Who saw this record. |
 | `audit.recent`          |   |   | ✓ | `GET /audit/recent`. Oversight across all patients. |
 | `audit.verify`          |   |   | ✓ | `GET /admin/audit/verify`. Hash-chain check. |
@@ -235,6 +245,13 @@ whenever that module exists and the route has a `patient_id` (from the
 path or the query string). This is the single place to add facility or
 department scoping. It should raise `HTTPException(404)` for patients
 outside the user's scope.
+
+`assert_patient_access` now exists: it answers 404 for a **restricted**
+record (an erasure request was fulfilled) for every action except the
+`data_request.*` actions. The facility helpers in `app/core/scoping.py`
+(`require_patient_access`, `check_patient_access`, `apply_patient_scope`)
+treat restricted records the same way, so they drop out of every clinical
+view and every patient list. See docs/COMPLIANCE.md.
 
 ## Administration
 

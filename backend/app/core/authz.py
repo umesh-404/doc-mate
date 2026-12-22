@@ -61,10 +61,22 @@ POLICY: dict[str, frozenset[str]] = {
     # Governance
     "consent.read": frozenset({R, D}),
     "consent.grant": frozenset({D}),
-    "consent.revoke": frozenset({D}),
+    # Withdrawal as easy as giving (DPDP s.6(4)): the desk may take it too.
+    "consent.revoke": frozenset({R, D}),
+    "consent.notice": frozenset({R, D, A}),
     "audit.patient": frozenset({D, A}),
     "audit.recent": frozenset({A}),
     "audit.verify": frozenset({A}),
+    # Data-principal rights, retention and breach (DPDP Act ss.11-14)
+    "data_request.create": frozenset({R, A}),
+    "data_request.list": frozenset({R, A}),
+    "data_request.read": frozenset({R, A}),
+    "data_request.export": frozenset({R, A}),
+    "data_request.process": frozenset({A}),
+    "retention.read": frozenset({A}),
+    "retention.run": frozenset({A}),
+    "incident.read": frozenset({A}),
+    "incident.manage": frozenset({A}),
     # OPD
     "triage.queue": frozenset({R, D}),
     "triage.patient": frozenset({R, D}),

@@ -8,10 +8,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db.models import AuditAction, ConsentScope, ConsentStatus
+
+PurposeCode = Literal[
+    "opd_care", "record_digitisation", "continuity_of_care", "abdm_linking", "quality_review"
+]
 
 
 # ---------------------------------------------------------------------------
@@ -22,12 +27,20 @@ class ConsentGrantRequest(BaseModel):
     # Purpose of processing shown to the patient, e.g. "outpatient consult".
     purpose: str | None = Field(default=None, max_length=255)
     expires_at: datetime | None = None
+    # DPDP Rules rule 3: the notice shown, in which language, and the
+    # itemised purposes agreed (app.governance.notice).
+    notice_version: str | None = Field(default=None, max_length=32)
+    notice_language: Literal["en", "hi", "ta", "te"] | None = None
+    purposes: list[PurposeCode] | None = Field(default=None, max_length=5)
+    consenting_party: Literal["self", "parent", "guardian", "nominee"] | None = None
 
 
 class ConsentRevokeRequest(BaseModel):
     # Coded reason; anything unrecognised is stored as "other" (see
     # app.governance.audit.ACCESS_REASONS).
     reason: str | None = Field(default=None, max_length=64)
+    # Where the patient withdrew: as easy as giving (DPDP Act s.6(4)).
+    channel: Literal["desk", "doctor", "phone", "other"] | None = None
 
 
 class ConsentRead(BaseModel):
@@ -41,6 +54,11 @@ class ConsentRead(BaseModel):
     granted_at: datetime | None = None
     revoked_at: datetime | None = None
     expires_at: datetime | None = None
+    notice_version: str | None = None
+    notice_language: str | None = None
+    purposes: list[str] | None = None
+    consenting_party: str | None = None
+    withdrawal_channel: str | None = None
 
 
 class ConsentDecisionRead(BaseModel):

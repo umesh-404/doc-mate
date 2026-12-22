@@ -22,7 +22,9 @@ from sqlalchemy import text
 from app.api import (
     admin,
     auth,
+    compliance,
     consult,
+    data_rights,
     display,
     documents,
     evaluation,
@@ -144,6 +146,8 @@ app.include_router(queue.router)
 app.include_router(observations.router)
 app.include_router(feedback.router)
 app.include_router(display.router)
+app.include_router(data_rights.router)
+app.include_router(compliance.router)
 # ---------------------------------------------------------------------------
 
 
