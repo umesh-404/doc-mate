@@ -81,6 +81,17 @@ app.include_router(surveillance.router)
 app.include_router(search.router)
 
 
+# --- platform: hospital model, OPD visits/queue, job + review routes --------
+from app.api import hospitals as _hospitals  # noqa: E402
+from app.api import queue as _queue  # noqa: E402
+from app.api import visits as _visits  # noqa: E402
+
+app.include_router(_hospitals.router)
+app.include_router(_visits.router)
+app.include_router(_queue.router)
+# ---------------------------------------------------------------------------
+
+
 @app.get("/", tags=["meta"])
 def root() -> dict[str, str]:
     return {"service": settings.app_name, "status": "running"}

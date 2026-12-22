@@ -54,6 +54,9 @@ class QueueEntry(BaseModel):
     # Arrival-time proxy — see app.triage.queue for exactly what this is.
     waiting_since: datetime | None = None
     top_reason: str | None = None
+    # OPD visit this entry belongs to (the queue is built from today's visits).
+    visit_id: uuid.UUID | None = None
+    token_label: str | None = None
 
 
 class QueueCounts(BaseModel):

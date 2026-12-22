@@ -1,8 +1,10 @@
 """Build the OPD waiting queue, ordered by suggested review priority.
 
 Computed entirely at request time from the existing tables (Patient, Encounter,
-Document, ClinicalItem) — triage adds no tables, no columns, and no migrations,
-so a suggestion is never stale and never becomes a stored clinical assertion.
+Document, ClinicalItem, Visit) — triage stores nothing, so a suggestion is
+never stale and never becomes a stored clinical assertion. The queue is
+scoped to today's OPD visits (see :func:`build_queue`); the encounter-based
+arrival proxy below is only used by the single-patient triage view.
 
 Arrival-time proxy
 ------------------
@@ -94,32 +96,51 @@ def _entry(patient: Patient, score: TriageScore, meta: dict) -> dict:
     }
 
 
-def build_queue(db: Session, limit: int = 50) -> dict:
-    """Return the waiting list in both arrival order and suggested order.
+def score_visits(db: Session, visits: list) -> list[dict]:
+    """Score the patients behind a list of OPD visits (one department-day).
 
+    The visit supplies the real check-in time and today's complaint, replacing
+    the arrival-time proxy above. Returns one entry per visit, in input order.
+    """
+    entries: list[dict] = []
+    for visit in visits:
+        patient = visit.patient if getattr(visit, "patient", None) else db.get(Patient, visit.patient_id)
+        if patient is None:
+            continue
+        facts = gather_context(db, patient.id)
+        documents = _documents_for(db, patient.id)
+        score = score_patient(
+            facts, patient, documents=documents, complaint=visit.complaint
+        )
+        entry = _entry(patient, score, {"waiting_since": visit.checked_in_at})
+        entry["visit_id"] = visit.id
+        entry["token_label"] = visit.token_label
+        entry["token_number"] = visit.token_number
+        entries.append(entry)
+    return entries
+
+
+def build_queue(db: Session, visits: list, limit: int = 50) -> dict:
+    """Return today's waiting list in both arrival order and suggested order.
+
+    Scoped to the visits passed in (today's active visits for one department,
+    or for the caller's facilities), never to every patient ever registered.
     The two orderings are returned side by side on purpose: the UI shows what
     the queue *is* next to what triage *suggests*, so the difference is visible
     and a human stays in control of the actual call order.
     """
     limit = max(1, min(int(limit), 200))
-    patients = list(
-        db.execute(select(Patient).order_by(Patient.created_at.asc())).scalars()
-    )
-
-    entries: list[dict] = []
-    for patient in patients:
-        score, meta = triage_patient(db, patient)
-        entries.append(_entry(patient, score, meta))
+    entries = score_visits(db, visits)
 
     _far_past = datetime.min.replace(tzinfo=timezone.utc)
 
     def _arrival_key(entry: dict):
         waiting = entry.get("waiting_since")
         if waiting is None:
-            return _far_past
+            return (_far_past, entry.get("token_number") or 0)
         if waiting.tzinfo is None:
-            return waiting.replace(tzinfo=timezone.utc)
-        return waiting
+            waiting = waiting.replace(tzinfo=timezone.utc)
+        return (waiting, entry.get("token_number") or 0)
 
     arrival_ordered = sorted(entries, key=_arrival_key)[:limit]
     priority_ordered = sorted(
