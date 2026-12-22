@@ -547,3 +547,18 @@ def test_login_and_me_carry_setup_flags(client, make_user):
     assert me.status_code == 200
     assert me.json()["must_change_password"] is True and me.json()["mfa_enabled"] is False
 
+
+
+def test_clinical_item_read_exposes_extraction_data():
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from app.db.models import ClinicalItemKind
+    from app.schemas.document import ClinicalItemRead
+
+    data = {"ocr": {"agreement": "disagree", "alternatives": ["1.8"]}, "formulary": {"high_alert": True}}
+    item = SimpleNamespace(
+        id=uuid4(), kind=ClinicalItemKind.medication, label="Insulin", value="10", unit="units",
+        effective_date=None, confidence=0.9, verified=False, source_document_id=uuid4(), data=data,
+    )
+    assert ClinicalItemRead.from_orm_item(item).data == data

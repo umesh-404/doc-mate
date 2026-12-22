@@ -35,6 +35,9 @@ class ClinicalItemRead(BaseModel):
     verified_at: datetime | None = None
     review_reason: str | None = None
     original_values: dict | None = None
+    # Structured extraction detail (value_num, reference_range, flag, citation,
+    # ocr agreement, formulary match); keys documented in docs/LLM.md.
+    data: dict | None = None
 
     @classmethod
     def from_orm_item(cls, item) -> "ClinicalItemRead":
@@ -53,6 +56,7 @@ class ClinicalItemRead(BaseModel):
             verified_at=getattr(item, "verified_at", None),
             review_reason=getattr(item, "review_reason", None),
             original_values=getattr(item, "original_values", None),
+            data=getattr(item, "data", None),
         )
 
 
