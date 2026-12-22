@@ -7,9 +7,10 @@ key:
 * **Stub mode (default).** A bundled glossary maps the fixed section titles and
   common clinical phrase fragments into the target language. Everything not in
   the glossary passes through unchanged.
-* **Real mode.** Routes through the ``app.llm`` layer (never a provider SDK
-  here) with a translation prompt that is told to keep clinical values intact.
-  Any failure degrades gracefully to the stub path.
+* **Real mode.** Sarvam Translate (``sarvam-translate:v1``, formal mode,
+  international numerals) when ``SARVAM_API_KEY`` is set, otherwise the LLM
+  through ``app.llm`` with a prompt that keeps clinical values intact. Any
+  failure degrades to the glossary path.
 
 SAFETY (PROJECT.md section 4 — NON-NEGOTIABLE): translation must never alter a
 clinical value. Doses, lab values, units, dates, and drug names are preserved
@@ -48,11 +49,13 @@ def _values_preserved(source: str, candidate: str) -> bool:
 
 
 def is_stub_mode() -> bool:
-    """Whether translation uses the offline glossary path (the default)."""
+    """Whether translation uses the offline glossary path (the default):
+    no Sarvam key and the LLM layer in stub mode."""
     try:
+        from app.core.config import settings
         from app.llm import service as llm
 
-        return llm.is_stub_mode()
+        return llm.is_stub_mode() and not settings.sarvam_configured
     except Exception:  # noqa: BLE001 — never let import issues break translation
         return True
 
@@ -80,10 +83,10 @@ def _title_translate(title: str, lang: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Real (LLM) translation — routed through app.llm, never a provider SDK here.
+# Real translation: Sarvam Translate when configured, else the LLM layer.
 # ---------------------------------------------------------------------------
-def _llm_translate(text: str, lang: str) -> str | None:
-    """Best-effort real-mode translation via the app.llm layer.
+def _machine_translate(text: str, lang: str) -> str | None:
+    """Best-effort machine translation through app.llm (Sarvam, else Vertex).
 
     Returns None on any failure so the caller falls back to the glossary path.
     Clinical values are protected by the post-check in :func:`translate_text`.
@@ -91,24 +94,16 @@ def _llm_translate(text: str, lang: str) -> str | None:
     if not text.strip():
         return text
     try:
-        from app.core.config import settings
-        from app.llm import provider  # provider SDK stays confined to app.llm
+        from app.llm import service as llm
 
-        model = (settings.llm_model_reasoning or "").strip() or "gpt-4o-mini"
-        system = (
-            "You are a medical translation engine. Translate the user's text into "
-            f"the language with ISO code '{lang}'. Preserve EXACTLY and unchanged: "
-            "all numbers, doses, units, lab values, dates, and drug/medication "
-            "names (do NOT translate or convert them). Do not add, remove, or "
-            "interpret any clinical fact. Reply with a single JSON object: "
-            '{"translation": "<translated text>"}.'
-        )
-        data = provider._completion_json(model, system, text)
-        out = data.get("translation")
-        return str(out) if isinstance(out, str) and out.strip() else None
-    except Exception as exc:  # noqa: BLE001 — degrade to stub on any error
-        logger.info("real-mode translate failed (%s); using glossary", type(exc).__name__)
+        return llm.translate(text, lang)
+    except Exception as exc:  # noqa: BLE001 - degrade to the glossary on any error
+        logger.info("machine translation failed (%s); using glossary", type(exc).__name__)
         return None
+
+
+def _real_translation_available() -> bool:
+    return not is_stub_mode()
 
 
 # ---------------------------------------------------------------------------
@@ -120,8 +115,8 @@ def translate_text(text: str, lang: str) -> str:
         return text
 
     candidate: str | None = None
-    if not is_stub_mode():
-        candidate = _llm_translate(text, lang)
+    if _real_translation_available():
+        candidate = _machine_translate(text, lang)
 
     if candidate is None:
         candidate = _glossary_translate(text, lang)

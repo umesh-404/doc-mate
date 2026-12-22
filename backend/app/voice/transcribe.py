@@ -1,8 +1,12 @@
-"""Speech-to-text for spoken intake notes — offline-safe.
+"""Speech-to-text for spoken intake notes.
 
-Two paths:
+Three paths, in order:
 
-* **Real mode** — uses ``faster-whisper`` IF the library is installed AND a model
+* **Sarvam Saaras** (``saaras:v4``) when ``SARVAM_API_KEY`` is set: Indian
+  languages and code-mixed speech, processed in India (app.llm.sarvam). The
+  REST endpoint takes clips under 30 seconds. If the call fails the request
+  fails (no silent fallback to a different engine or to canned text).
+* **faster-whisper on device** — used IF the library is installed AND a model
   can be loaded (``small`` / ``base``). Runs fully on-prem (no cloud, no key),
   which fits the government-hospital privacy story: patient audio never leaves
   the box.
@@ -49,7 +53,7 @@ def _try_faster_whisper(audio: bytes, lang: str | None) -> dict | None:
         import tempfile
 
         from faster_whisper import WhisperModel  # optional heavy dep
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional dependency may fail to load
         return None
 
     model = None
@@ -101,6 +105,16 @@ class StubNotAllowedError(RuntimeError):
     """No real speech-to-text is available and stubs are disallowed (ALLOW_STUB)."""
 
 
+class TranscriptionUnavailableError(StubNotAllowedError):
+    """The configured speech-to-text engine failed; nothing is made up instead."""
+
+
+def _sarvam_model() -> str:
+    from app.core.config import settings
+
+    return settings.sarvam_stt_model
+
+
 def transcribe(audio: bytes, filename: str | None = None, lang: str | None = None) -> dict:
     """Transcribe spoken intake audio.
 
@@ -108,6 +122,24 @@ def transcribe(audio: bytes, filename: str | None = None, lang: str | None = Non
     first; falls back to a deterministic canned transcription so the flow always
     works offline.
     """
+    from app.llm import service as llm
+
+    try:
+        sarvam = llm.speech_to_text(audio, filename, lang)
+    except Exception as exc:  # noqa: BLE001 - surface as unavailable, never fabricate
+        logger.warning("sarvam speech-to-text failed (%s)", type(exc).__name__)
+        raise TranscriptionUnavailableError("speech-to-text provider failed") from exc
+    if sarvam is not None:
+        lang_code = sarvam.get("lang") or lang or "unknown"
+        conf = sarvam.get("confidence")
+        return {
+            "text": sarvam["text"],
+            "lang": lang_code.split("-")[0] if lang_code != "unknown" else (lang or "unknown"),
+            "confidence": round(float(conf), 3) if isinstance(conf, (int, float)) else None,
+            "stub": False,
+            "engine": "sarvam:" + _sarvam_model(),
+        }
+
     result = _try_faster_whisper(audio, lang)
     if result is not None:
         return result
