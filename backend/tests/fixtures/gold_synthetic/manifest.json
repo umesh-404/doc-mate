@@ -1,0 +1,29 @@
+{
+  "name": "synthetic-test-sample",
+  "synthetic": true,
+  "version": "1",
+  "documents": [
+    {
+      "id": "rx-001",
+      "file": "rx-001.txt",
+      "mime": "text/plain",
+      "doc_type": "prescription",
+      "items": [
+        {"kind": "medication", "label": "Tab Metformin 500 mg", "value": "1-0-1", "date": "2026-11-02"},
+        {"kind": "medication", "label": "Tab Glimepiride 1 mg", "value": "1-0-0", "date": "2026-11-02"},
+        {"kind": "allergy", "label": "Penicillin"}
+      ]
+    },
+    {
+      "id": "lab-001",
+      "file": "lab-001.txt",
+      "mime": "text/plain",
+      "doc_type": "lab_report",
+      "items": [
+        {"kind": "observation", "label": "HbA1c", "value": "8.1", "unit": "%", "date": "2026-11-01"},
+        {"kind": "observation", "label": "Fasting glucose", "value": "142", "unit": "mg/dl", "date": "2026-11-01"},
+        {"kind": "observation", "label": "Haemoglobin", "value": "12.9", "unit": "g/dL", "date": "2026-11-01"}
+      ]
+    }
+  ]
+}
