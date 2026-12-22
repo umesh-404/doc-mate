@@ -19,4 +19,9 @@ COPY --chmod=0644 postgresql.conf /etc/postgresql/postgresql.conf
 COPY --chmod=0644 pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
 COPY --chmod=0755 initdb/ /docker-entrypoint-initdb.d/
 
+# Run as postgres (uid 999) from the start: the entrypoint skips its chown/gosu
+# step, so the container needs no capabilities. Host directories are created
+# with this owner by deploy/host/provision.sh.
+USER 999:999
+
 CMD ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]

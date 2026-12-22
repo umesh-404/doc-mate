@@ -22,3 +22,6 @@ COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 # Fail the build if any of the three handlers is missing.
 RUN test "$(caddy list-modules | grep -cE '^http\.handlers\.(crowdsec|appsec|rate_limit)$')" -eq 3
+# Runs unprivileged; compose sets net.ipv4.ip_unprivileged_port_start=0 so
+# ports 80/443 can be bound without CAP_NET_BIND_SERVICE.
+USER 10002:10002

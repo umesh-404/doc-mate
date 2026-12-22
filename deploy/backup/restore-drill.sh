@@ -63,12 +63,12 @@ fi
 log "restoring repo$repo ${target:+to $target }into volume $name"
 docker volume create "$name" >/dev/null
 # The volume lives under Docker's data-root, which is on the encrypted mount.
-docker run --rm --network bridge "${pg_env[@]}" \
+# A new named volume inherits the image's postgres-owned data directory.
+docker run --rm --network bridge -u postgres "${pg_env[@]}" \
   -v "$name:/var/lib/postgresql/data" \
   --entrypoint bash "$image" -ec '
-    chown postgres:postgres /var/lib/postgresql/data
     chmod 0700 /var/lib/postgresql/data
-    exec gosu postgres pgbackrest "$@"' _ "${restore_opts[@]}" restore
+    exec pgbackrest "$@"' _ "${restore_opts[@]}" restore
 
 log "starting scratch server"
 docker run -d --name "$name" --network bridge "${pg_env[@]}" \

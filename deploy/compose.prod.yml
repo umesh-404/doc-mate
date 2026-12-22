@@ -307,15 +307,7 @@ services:
   postgres:
     <<: *hardened
     image: ${IMAGE_REGISTRY}/docmate-postgres:${POSTGRES_IMAGE_TAG:?POSTGRES_IMAGE_TAG is required}
-    cap_drop:
-      - ALL
-    cap_add:
-      # The entrypoint fixes ownership of PGDATA and drops to the postgres user.
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETUID
-      - SETGID
+    user: "999:999"             # postgres; data directories are pre-owned by provision.sh
     shm_size: 1g
     environment:
       POSTGRES_USER: postgres
