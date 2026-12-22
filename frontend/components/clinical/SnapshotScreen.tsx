@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { SkeletonText } from "@/components/ui/Skeleton";
 import { QueryErrorState } from "@/components/ui/States";
 import { usePatient } from "@/lib/queries";
@@ -7,6 +8,7 @@ import { Snapshot } from "./Snapshot";
 
 export function SnapshotScreen({ id }: { id: string }) {
   const patient = usePatient(id);
+  const visitId = useSearchParams().get("visit");
   if (patient.isPending) {
     return (
       <div className="mx-auto max-w-[90rem] p-6">
@@ -21,5 +23,5 @@ export function SnapshotScreen({ id }: { id: string }) {
       </div>
     );
   }
-  return <Snapshot patient={patient.data} />;
+  return <Snapshot patient={patient.data} visitId={visitId} />;
 }

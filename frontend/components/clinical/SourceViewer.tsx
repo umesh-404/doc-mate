@@ -1,18 +1,14 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
-import { Skeleton, SkeletonText } from "@/components/ui/Skeleton";
+import { SkeletonText } from "@/components/ui/Skeleton";
 import { QueryErrorState } from "@/components/ui/States";
-import { StatusTag } from "@/components/ui/StatusTag";
-import { getDocumentFile } from "@/lib/api/documents";
-import { ApiError } from "@/lib/api/client";
 import type { Citation } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { useDocument } from "@/lib/queries";
+import { DocumentFile } from "./DocumentFile";
 
 /**
  * Source viewer: a non-modal side sheet so the snapshot stays readable while
@@ -92,19 +88,8 @@ function SourceSheet({
   const { m, t, tag } = useI18n();
   const docId = request?.citation.document_id ?? null;
   const doc = useDocument(open ? docId : null);
-  const file = useQuery({
-    queryKey: ["document-file", docId],
-    queryFn: ({ signal }) => getDocumentFile(docId as string, signal),
-    enabled: open && !!docId,
-    retry: false,
-    staleTime: 5 * 60_000,
-    gcTime: 60_000,
-  });
-  const page = request ? pageFromLabel(request.citation.label) : null;
-  const url = useMemo(() => (file.data ? URL.createObjectURL(file.data.blob) : null), [file.data]);
-  useEffect(() => () => {
-    if (url) URL.revokeObjectURL(url);
-  }, [url]);
+  const page = request ? (request.citation.page ?? pageFromLabel(request.citation.label)) : null;
+  const bbox = request?.citation.bbox ?? null;
 
   const lines = useMemo(() => (doc.data?.extracted_text ?? "").split("\n"), [doc.data?.extracted_text]);
   const hits = useMemo(
@@ -115,9 +100,6 @@ function SourceSheet({
   useEffect(() => {
     preRef.current?.querySelector("mark")?.scrollIntoView({ block: "center" });
   }, [hits]);
-
-  const fileMissing = file.error instanceof ApiError && (file.error.isMissingEndpoint || file.error.status === 404);
-  const isPdf = file.data?.contentType.includes("pdf");
 
   return (
     <Sheet
@@ -131,34 +113,8 @@ function SourceSheet({
       }
     >
       <div className="flex flex-col gap-4 p-5">
-        {file.isPending && open ? <Skeleton className="aspect-[3/4] w-full" /> : null}
-        {url && file.data ? (
-          <figure className="flex flex-col gap-2">
-            {isPdf ? (
-              <object
-                data={`${url}${page ? `#page=${page}` : ""}`}
-                type="application/pdf"
-                className="h-[70vh] w-full rounded-control border border-line"
-                aria-label={request?.citation.label}
-              />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={url}
-                alt={request?.citation.label ?? ""}
-                className="w-full rounded-control border border-line bg-sunken object-contain"
-              />
-            )}
-            <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 self-start text-label text-primary underline underline-offset-2">
-              {m.citation.openFull}
-              <ExternalLink aria-hidden className="size-3.5" />
-            </a>
-          </figure>
-        ) : null}
-        {fileMissing ? (
-          <StatusTag tone="neutral" icon="none" className="h-auto py-1 whitespace-normal">
-            {m.citation.unavailable}
-          </StatusTag>
+        {open && docId ? (
+          <DocumentFile key={docId} documentId={docId} page={page} bbox={bbox} label={request?.citation.label ?? m.citation.viewerTitle} />
         ) : null}
 
         <section aria-labelledby="extracted-heading" className="flex flex-col gap-2">

@@ -1,5 +1,5 @@
-import { QueueView } from "@/components/screens/QueueView";
+import { DoctorWorklist } from "@/components/screens/QueueView";
 
 export default function DoctorHome() {
-  return <QueueView mode="doctor" />;
+  return <DoctorWorklist />;
 }
