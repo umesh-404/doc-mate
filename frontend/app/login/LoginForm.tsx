@@ -10,12 +10,7 @@ import { ApiError, refreshSession } from "@/lib/api/client";
 import type { SessionUser } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n/client";
 import { beginSession } from "@/lib/session";
-import { homeFor } from "@/lib/session-home";
-
-function safeNext(raw: string | null): string | null {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/login")) return null;
-  return raw;
-}
+import { homeFor, safeNext } from "@/lib/session-home";
 
 export function LoginForm() {
   const { m, t } = useI18n();
