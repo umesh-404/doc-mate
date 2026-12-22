@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -83,7 +84,7 @@ def evaluate_patient(db: Session, patient_id: uuid.UUID) -> SummaryEval | None:
     return evaluate_summary(db, summary.id)
 
 
-def evaluate_all(db: Session) -> list[dict]:
+def evaluate_all(db: Session, facility_ids: Iterable[uuid.UUID] | None = None) -> list[dict]:
     """Benchmark sweep: evaluate every patient's latest summary.
 
     Returns one row per patient that has a summary::
@@ -92,10 +93,13 @@ def evaluate_all(db: Session) -> list[dict]:
          "eval": SummaryEval}
 
     Patients without a summary are skipped (they have nothing to score).
+    With ``facility_ids`` only patients of those facilities are swept (the API
+    passes the caller's facility scope; an empty set sweeps nobody).
     """
-    patients = list(
-        db.execute(select(Patient).order_by(Patient.created_at)).scalars().all()
-    )
+    stmt = select(Patient).order_by(Patient.created_at)
+    if facility_ids is not None:
+        stmt = stmt.where(Patient.facility_id.in_(list(facility_ids)))
+    patients = list(db.execute(stmt).scalars().all())
     results: list[dict] = []
     for patient in patients:
         summary = latest_summary(db, patient.id)

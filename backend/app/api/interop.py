@@ -26,7 +26,12 @@ from app.api._consent import consent_gate
 from app.coding import map_condition
 from app.coding import search as coding_search
 from app.core import ratelimit
-from app.core.scoping import require_patient_access  # platform: facility scope
+from app.core.scoping import (  # platform: facility scope
+    PatientScope,
+    apply_patient_scope,
+    get_patient_scope,
+    require_patient_access,
+)
 from app.core.security import require_action
 from app.db.models import (
     AuditAction,
@@ -118,14 +123,18 @@ def abha_lookup(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     abha_id: Annotated[str, Query(min_length=1, max_length=64)],
+    scope: Annotated[PatientScope, Depends(get_patient_scope)],
 ) -> ABHALookup:
     """MOCK ABHA identity resolver (demo — not real NHA integration).
 
-    If ``abha_id`` matches a seeded patient, returns their demographics;
-    otherwise returns a deterministic plausible mock identity.
+    If ``abha_id`` matches a patient registered at one of the caller's
+    facilities, returns their demographics; otherwise returns a deterministic
+    plausible mock identity. A patient registered at another hospital is
+    treated as not registered here, so the lookup cannot reveal them (the
+    same rule as ``POST /patients/duplicate-check``).
     """
     patient = db.execute(
-        select(Patient).where(Patient.abha_id == abha_id)
+        apply_patient_scope(select(Patient).where(Patient.abha_id == abha_id), scope)
     ).scalars().first()
 
     if patient is not None:

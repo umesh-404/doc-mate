@@ -60,7 +60,10 @@ def _require_patient(db: Session, patient_id: uuid.UUID) -> Patient:
     "/patients/{patient_id}/consent",
     response_model=ConsentRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[audited(AuditAction.consent_grant, resource_type="consent")],
+    dependencies=[
+        Depends(require_patient_access()),  # facility scope
+        audited(AuditAction.consent_grant, resource_type="consent"),
+    ],
 )
 def create_consent(
     patient_id: uuid.UUID,
@@ -88,7 +91,10 @@ def create_consent(
 @router.delete(
     "/patients/{patient_id}/consent",
     response_model=ConsentRead,
-    dependencies=[audited(AuditAction.consent_revoke, resource_type="consent")],
+    dependencies=[
+        Depends(require_patient_access()),  # facility scope
+        audited(AuditAction.consent_revoke, resource_type="consent"),
+    ],
 )
 def delete_consent(
     patient_id: uuid.UUID,

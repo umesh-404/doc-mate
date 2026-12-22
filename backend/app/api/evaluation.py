@@ -20,7 +20,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.scoping import require_patient_access  # platform: facility scope
+from app.core import ratelimit
+from app.core.scoping import (  # platform: facility scope
+    PatientScope,
+    get_patient_scope,
+    require_patient_access,
+)
 from app.core.security import require_action
 from app.db.models import AuditAction, Patient
 from app.db.session import get_db
@@ -47,6 +52,7 @@ router = APIRouter(tags=["evaluation"])
     response_model=EvalRead,
     dependencies=[
         require_action("summary.evaluate"),
+        Depends(require_patient_access()),  # facility scope
         audited(AuditAction.view_evaluation, resource_type="summary_eval"),
     ],
 )
@@ -101,12 +107,18 @@ def get_latest_evaluation(
     # Hospital-wide sweep that returns patient names: doctors only, audited.
     dependencies=[
         require_action("evaluation.benchmark"),
+        # The sweep re-scores every summary in scope: bound it like the LLM routes.
+        ratelimit.rate_limit("benchmark", "rate_limit_llm", per="user"),
         audited(AuditAction.view_evaluation, resource_type="benchmark"),
     ],
 )
-def get_benchmark(db: Annotated[Session, Depends(get_db)]) -> BenchmarkRead:
-    """Run the benchmark sweep across every patient's latest summary."""
-    results = evaluate_all(db)
+def get_benchmark(
+    db: Annotated[Session, Depends(get_db)],
+    scope: Annotated[PatientScope, Depends(get_patient_scope)],
+) -> BenchmarkRead:
+    """Run the benchmark sweep across the latest summary of every patient in
+    the caller's facilities."""
+    results = evaluate_all(db, facility_ids=scope.facility_ids)
     agg = aggregate(results)
     return BenchmarkRead(
         generated_at=datetime.now(timezone.utc),
