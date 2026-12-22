@@ -50,6 +50,7 @@ from app.core.middleware import (
     CSRFMiddleware,
     RequestContextMiddleware,
 )
+from app.core.telemetry import setup_tracing
 from app.governance.audit import AuditWriteError
 
 configure_logging()
@@ -92,6 +93,10 @@ app.add_middleware(
 )
 app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(RequestContextMiddleware)
+
+# OpenTelemetry: off unless OTEL_EXPORTER_OTLP_ENDPOINT is set. The tracing
+# middleware wraps everything above, so request logs carry the trace id.
+setup_tracing(app, service_name="docmate-api")
 
 
 @app.exception_handler(AuditWriteError)

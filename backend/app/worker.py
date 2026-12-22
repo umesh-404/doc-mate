@@ -9,6 +9,8 @@ schema must already be migrated (``alembic upgrade head``).
 SIGTERM/SIGINT stop the worker gracefully: running jobs finish first. A
 second signal exits immediately; the reaper then re-queues anything left in
 ``doing`` once the dead worker's heartbeat expires.
+
+Tracing (app.core.telemetry) is on when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 """
 
 from __future__ import annotations
@@ -20,7 +22,12 @@ from app.workers import settings as wsettings
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    # The same redacting JSON logs as the API (with trace ids when tracing).
+    from app.core.logging import configure_logging
+    from app.core.telemetry import job_span_middleware, setup_tracing
+
+    configure_logging()
+    tracing = setup_tracing(service_name="docmate-worker")
     from app.workers import tasks  # noqa: F401 - registers the tasks
     from app.workers.queue_app import queue_app
 
@@ -39,6 +46,9 @@ def main() -> None:
                 # Keep finished job rows for visibility; the nightly
                 # prune_finished_jobs task removes succeeded ones after 7 days.
                 delete_jobs="never",
+                # One span per job (Procrastinate has no official
+                # OpenTelemetry instrumentation; this is its middleware hook).
+                worker_middleware=[job_span_middleware] if tracing else None,
             )
 
     asyncio.run(_run())

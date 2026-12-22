@@ -15,7 +15,8 @@ processor chain ends in :func:`redact_event`, which enforces two rules:
    exception type and the code location are kept.
 
 Request ids are bound per request by :class:`app.core.middleware.RequestContextMiddleware`
-through ``structlog.contextvars``.
+through ``structlog.contextvars``. With tracing on (app.core.telemetry) each
+line also carries the ``trace_id`` and ``span_id`` of the current span.
 """
 
 from __future__ import annotations
@@ -61,6 +62,9 @@ ALLOWED_KEYS: frozenset[str] = frozenset(
         "kind",
         "limit",
         "retry_after",
+        # OpenTelemetry correlation (app.core.telemetry), hex ids only.
+        "trace_id",
+        "span_id",
     }
 )
 
@@ -155,8 +159,12 @@ def configure_logging(*, fmt: str | None = None, level: str | None = None, force
     fmt = (fmt or settings.log_format_name).lower()
     level_name = (level or settings.log_level or "INFO").upper()
 
+    from app.core.telemetry import add_trace_context
+
     shared: list[Any] = [
         structlog.contextvars.merge_contextvars,
+        # trace_id/span_id of the current span; a no-op while tracing is off.
+        add_trace_context,
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
         structlog.processors.TimeStamper(fmt="iso", utc=True),

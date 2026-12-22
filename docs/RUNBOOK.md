@@ -211,6 +211,14 @@ roughly when.
   (query strings and credentials stripped), host auth and audit logs; metrics
   from node-exporter, cAdvisor, postgres-exporter, Caddy and the job queue;
   traces from the API and worker. 30 days hot, 400 days on S3.
+- **Traces** (`app/core/telemetry.py`): on when `OTEL_EXPORTER_OTLP_ENDPOINT`
+  is set (compose sets it). FastAPI server spans are named by route template,
+  with SQLAlchemy statement spans (no bound values) and httpx calls to the LLM
+  and Sarvam APIs beneath them; the worker opens one
+  `procrastinate.job <task>` span per job. Spans carry no query strings,
+  headers, bodies or exception messages. Every API and worker log line inside
+  a span has `trace_id` and `span_id`: search the logs by `trace_id` to read
+  one request end to end.
 - **Alerts**: `deploy/observability/alerts.json`, applied with
   `apply-alerts.sh`. Critical alerts go to `ALERT_DESTINATION`, warnings to
   `ALERT_DESTINATION_WARNING`.
