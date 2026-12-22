@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { IdentityBar } from "@/components/clinical/IdentityBar";
 import { LabTable, LabTile } from "@/components/clinical/LabCharts";
-import { SourceViewerProvider } from "@/components/clinical/SourceViewer";
+import { CitationChip } from "@/components/clinical/CitationChip";
+import { SourceContext, SourceViewerProvider, type SourceRequest } from "@/components/clinical/SourceViewer";
 import { Field, Input } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
 import { StatusTag } from "@/components/ui/StatusTag";
@@ -89,6 +90,35 @@ describe("lab tile and table", () => {
     );
     await userEvent.click(screen.getAllByRole("button", { name: /Open source/ })[0]!);
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+});
+
+describe("summary citation chip", () => {
+  it("passes the citation's page, box and verbatim quote to the source viewer", async () => {
+    const opened: SourceRequest[] = [];
+    renderUi(
+      <SourceContext.Provider value={(r) => opened.push(r)}>
+        <CitationChip
+          citation={{ document_id: "d2", label: "Lab report", page: 2, bbox: [0.1, 0.2, 0.5, 0.25], quote: "HbA1c 8.2 %" }}
+          quote="HbA1c 8.2% (Dec 2026)"
+        />
+      </SourceContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Open source: Lab report/ }));
+    expect(opened).toHaveLength(1);
+    expect(opened[0]!.citation).toMatchObject({ page: 2, bbox: [0.1, 0.2, 0.5, 0.25] });
+    expect(opened[0]!.quote).toBe("HbA1c 8.2 %");
+  });
+
+  it("falls back to the line text when the citation has no quote", async () => {
+    const opened: SourceRequest[] = [];
+    renderUi(
+      <SourceContext.Provider value={(r) => opened.push(r)}>
+        <CitationChip citation={{ document_id: "d2", label: "Lab report" }} quote="Metformin 500 mg" />
+      </SourceContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Open source/ }));
+    expect(opened[0]!.quote).toBe("Metformin 500 mg");
   });
 });
 

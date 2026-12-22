@@ -5,7 +5,7 @@ Matches the shared API contract:
   Section  = {key, title, items:[SummaryItem]}
   SummaryItem = {text, severity?, trend?, confidence?, verified?,
                  citations:[Citation]}
-  Citation = {document_id, label}
+  Citation = {document_id, label, page?, bbox?, quote?}
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 SectionKey = Literal[
     "complaint",
@@ -30,6 +30,11 @@ SectionKey = Literal[
 class Citation(BaseModel):
     document_id: uuid.UUID
     label: str
+    # Where on the document the cited value is (app.rag.citations): 1-based
+    # page, normalised [x0, y0, x1, y1] box, and a short verbatim quote.
+    page: int | None = None
+    bbox: list[float] | None = None
+    quote: str | None = Field(default=None, max_length=200)
 
 
 class SummaryItem(BaseModel):

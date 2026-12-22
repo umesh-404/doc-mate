@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import ClinicalItem, Document, DocumentStatus, Patient, Summary
 from app.llm import service as llm
+from app.rag.citations import attach_locations, item_locations
 from app.rag.retrieval import (
     gather_context,
     narrative_context,
@@ -196,6 +197,9 @@ def generate_patient_summary(
     sections = llm.generate_summary(patient_view, context + narrative)
     sections = _enforce_citations(sections, allowed_ids)
     sections = _mark_verified(sections)
+    # Page, box and quote for each citation, from the cited items' extraction
+    # data (or the model's own, validated against the source).
+    sections = attach_locations(sections, context + narrative, item_locations(db, context))
     pending_flags = _pending_flags(pending)
     if pending_flags:
         flags = next((s for s in sections if s.get("key") == "flags"), None)

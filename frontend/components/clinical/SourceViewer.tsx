@@ -23,7 +23,8 @@ export interface SourceRequest {
   quote?: string;
 }
 
-const SourceContext = createContext<((req: SourceRequest) => void) | null>(null);
+/** Exported for tests, which provide their own opener. */
+export const SourceContext = createContext<((req: SourceRequest) => void) | null>(null);
 
 export function useOpenSource() {
   return useContext(SourceContext);

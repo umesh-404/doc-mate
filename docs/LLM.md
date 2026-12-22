@@ -254,7 +254,17 @@ Medicines 2022** (385 medicines), with high-alert flags.
    judge call fails, the lexical check decides and the method says so. The
    score, method and counts are stored in `generation_metadata.grounding`
    and returned as `grounding`.
-3. **Completeness gate**: every verified allergy and every verified
+3. **Citation locations** (`app/rag/citations.py`): each summary citation
+   carries optional `page` (1-based), `bbox` (normalised `[x0, y0, x1, y1]`)
+   and `quote` (at most 200 characters), so the source viewer opens the cited
+   page and highlights the value. They come from the cited item's
+   `data["citation"]` when the line names that item's label. A location the
+   model returns is used only when no item supplies one, and only if it
+   validates: a positive page, a box inside 0..1, and a quote that appears in
+   the cited document's own text. The summary schema the provider sends today
+   asks only for `document_id` and `label`, so in practice the locations come
+   from the items. The faithfulness check runs unchanged on the located lines.
+4. **Completeness gate**: every verified allergy and every verified
    high-alert medicine must appear in a non-flag line. If any is missing the
    summary is marked `completeness.complete = false` and a high-severity flag
    naming the missing items is put first in the flags section.

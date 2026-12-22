@@ -168,9 +168,12 @@ export type SectionKey =
 export interface Citation {
   document_id: string;
   label: string;
-  /** Frontend-only: where on the document, when the item carries it. */
+  /** Where on the document, when the cited item carries it (1-based page). */
   page?: number | null;
+  /** Normalised [x0, y0, x1, y1], 0..1. */
   bbox?: [number, number, number, number] | null;
+  /** Short verbatim text from the source (at most 200 characters). */
+  quote?: string | null;
 }
 
 export interface SummaryItem {
