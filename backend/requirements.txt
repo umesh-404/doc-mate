@@ -12,8 +12,14 @@ bcrypt>=4.0,<5.0
 python-multipart>=0.0.9,<1.0
 boto3>=1.34,<2.0
 email-validator>=2.1,<3.0
-# LLM layer (provider-agnostic). Only imported inside app/llm/.
-litellm>=1.44,<2.0
+# LLM layer (provider-agnostic). Only imported inside app/llm/. The Vertex
+# region and JSON-schema behaviour documented in docs/LLM.md was checked
+# against LiteLLM 1.114.
+litellm>=1.114,<2.0
+# Vertex AI authentication (service account / ADC) used by LiteLLM.
+google-auth>=2.40,<3.0
+# Langfuse SDK for LiteLLM's "langfuse" callback (it requires >=4.7,<5).
+langfuse>=4.7,<5.0
 # Lightweight parsing for real-mode extraction (optional at runtime).
 pypdf>=4.2,<6.0
 pillow>=10.3,<12.0
@@ -23,8 +29,9 @@ pymupdf>=1.24,<2.0
 # for /voice/transcribe. Keeps audio on-prem (CPU int8). Uncomment to enable.
 # faster-whisper>=1.0,<2.0
 
-# Test runner.
+# Test runner, and transport-level HTTP mocking of providers.
 pytest>=8.2,<9.0
+respx>=0.23,<0.24
 
 # --- Security hardening (backend-security) ---------------------------------
 # Argon2id password hashing with transparent bcrypt upgrade (passlib is unmaintained).
