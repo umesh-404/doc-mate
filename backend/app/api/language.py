@@ -1,7 +1,8 @@
 """Language routes: translated + plain-language views of a patient snapshot.
 
 Both endpoints read the latest *persisted* snapshot (they never generate or
-write one) and transform it in the ``app.language`` package.
+write one) and transform it in the ``app.language`` package. The rendering is
+cached in ``summary_view_cache`` (see the note below).
 Translation preserves all clinical values, numbers, doses, drug names, and
 citations (PROJECT.md section 4); plain-language output simplifies jargon while
 still stating no diagnosis. Offline-by-default (glossary/template stubs); real
@@ -16,7 +17,6 @@ from __future__ import annotations
 
 import copy
 import uuid
-from collections import OrderedDict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -26,6 +26,7 @@ from app.api._consent import consent_gate
 from app.core import ratelimit
 from app.core.scoping import require_patient_access  # platform: facility scope
 from app.core.security import require_action
+from app.db.feedback_display_models import SummaryViewCache
 from app.db.models import AuditAction, ConsentScope, Summary
 from app.db.session import get_db
 from app.governance import audited
@@ -54,21 +55,49 @@ def _load_summary(db: Session, patient_id: uuid.UUID) -> Summary:
     return summary
 
 
-# Derived views are cached in-process per (summary id, language, view). The
-# summary row is immutable, so a cached entry never goes stale; nothing is
-# written to the database.
-_VIEW_CACHE: OrderedDict[tuple, object] = OrderedDict()
-_VIEW_CACHE_MAX = 256
+# Derived views are cached in the ``summary_view_cache`` table, keyed by
+# (summary id, language, mode), so every API worker and replica shares them.
+# A summary row is immutable, so an entry never goes stale; rows go away with
+# their summary (ON DELETE CASCADE). An entry computed in stub mode is not
+# served once a real provider is configured (and vice versa): it is recomputed
+# and replaced.
+#
+# NOTE: this is the one write these GET routes make. They still never write a
+# *summary*; they only store a rendering of an existing one. The cache row is
+# committed together with the route's audit row (audited() commits once at
+# the end); a concurrent write of the same key is an upsert, not an error.
 
 
-def _cached(key: tuple, compute):
-    if key in _VIEW_CACHE:
-        _VIEW_CACHE.move_to_end(key)
-        return copy.deepcopy(_VIEW_CACHE[key])
+def _upsert_cache(db: Session, key: tuple[uuid.UUID, str, str], payload: dict) -> None:
+    summary_id, language, mode = key
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    stmt = insert(SummaryViewCache).values(
+        summary_id=summary_id, language=language, mode=mode, payload=payload
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[
+            SummaryViewCache.summary_id,
+            SummaryViewCache.language,
+            SummaryViewCache.mode,
+        ],
+        set_={"payload": stmt.excluded.payload},
+    )
+    db.execute(stmt)
+
+
+def _cached(db: Session, key: tuple[uuid.UUID, str, str], compute):
+    """Return the cached rendering for ``key``, computing and storing it on a
+    miss. The returned value is a fresh copy the caller may mutate."""
+    stub = bool(is_stub_mode())
+    row = db.get(SummaryViewCache, key)
+    if row is not None and isinstance(row.payload, dict) and row.payload.get("stub") == stub:
+        return copy.deepcopy(row.payload.get("value"))
     value = compute()
-    _VIEW_CACHE[key] = copy.deepcopy(value)
-    if len(_VIEW_CACHE) > _VIEW_CACHE_MAX:
-        _VIEW_CACHE.popitem(last=False)
+    _upsert_cache(db, key, {"stub": stub, "value": copy.deepcopy(value)})
     return value
 
 
@@ -97,7 +126,7 @@ def get_translated_summary(
     summary = _load_summary(db, patient_id)
     sections = copy.deepcopy(list(summary.sections or []))
     translated = _cached(
-        (summary.id, lang, "translated"), lambda: translate_sections(sections, lang)
+        db, (summary.id, lang, "translated"), lambda: translate_sections(sections, lang)
     )
 
     if lang != "en" and is_stub_mode():
@@ -149,7 +178,7 @@ def get_plain_summary(
     """Return a short, patient-friendly plain-language narrative in ``lang``."""
     summary = _load_summary(db, patient_id)
     sections = copy.deepcopy(list(summary.sections or []))
-    text = _cached((summary.id, lang, "plain"), lambda: plain_language(sections, lang))
+    text = _cached(db, (summary.id, lang, "plain"), lambda: plain_language(sections, lang))
     return {
         "language": lang,
         "text": text,
