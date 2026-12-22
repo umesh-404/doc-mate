@@ -11,6 +11,13 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+#: The JWT secret shipped in the repo and .env.example. Never valid in production.
+DEFAULT_JWT_SECRET = "dev-insecure-change-me-please-set-a-real-32b-secret"
+#: Object-store credentials shipped as local defaults (MinIO). Never valid in production.
+DEFAULT_S3_KEYS = frozenset({"minioadmin", "changeme", ""})
+#: Recognised deployment environments.
+ENVIRONMENTS = ("local", "development", "test", "staging", "production")
+
 
 class Settings(BaseSettings):
     """Typed settings loaded from environment / .env file."""
@@ -20,6 +27,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        # "ALLOW_STUB=" in .env means "unset", not an invalid bool.
+        env_ignore_empty=True,
     )
 
     # App -------------------------------------------------------------------
@@ -32,9 +41,75 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://docmate:docmate@localhost:5432/docmate"
 
     # Auth ------------------------------------------------------------------
-    jwt_secret: str = "dev-insecure-change-me-please-set-a-real-32b-secret"
+    jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
+    # Legacy (pre-hardening) lifetime knob. No longer used: access tokens are
+    # short-lived (ACCESS_TOKEN_MINUTES) and renewed through refresh tokens.
     jwt_expiry: int = 1440  # minutes
+    # Key id stamped in the JWT header for the current signing key.
+    jwt_kid: str = "primary"
+    # Retired keys still accepted for verification during a rotation window,
+    # as "kid:secret,kid:secret". Never used to sign.
+    jwt_previous_keys: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    # A session with no authenticated activity for this long is closed.
+    session_idle_minutes: int = 15
+
+    # Cookies (browser sessions) ---------------------------------------------
+    cookie_domain: str | None = None
+    # None -> secure in production/staging, plain http allowed elsewhere.
+    cookie_secure: bool | None = None
+
+    # Passwords, lockout and MFA --------------------------------------------
+    password_min_length: int = 15
+    password_max_length: int = 128
+    lockout_threshold: int = 5
+    lockout_base_minutes: int = 1
+    lockout_max_minutes: int = 60
+    # Roles that must enrol TOTP before they can use the app.
+    mfa_required_roles: str = "admin"
+    # Fernet key(s) (comma-separated, newest first) encrypting TOTP secrets at
+    # rest. Required in production; derived from JWT_SECRET elsewhere.
+    mfa_encryption_key: str | None = None
+    mfa_issuer: str = "Doc-mate"
+
+    # Rate limiting -----------------------------------------------------------
+    # "db" (shared across workers via Postgres) or "memory" (per process).
+    rate_limit_backend: str = "db"
+    # Per account (email). RATE_LIMIT_LOGIN_IP is per client address and is
+    # higher because a whole OPD may sit behind one NAT address.
+    rate_limit_login: str = "5/minute"
+    rate_limit_login_ip: str = "60/minute"
+    rate_limit_refresh: str = "30/minute"
+    rate_limit_mfa: str = "5/minute"
+    rate_limit_llm: str = "20/minute"
+    rate_limit_lookup: str = "30/minute"
+
+    # Uploads -------------------------------------------------------------------
+    max_upload_mb: int = 25
+    # Body cap for every non-upload request.
+    max_request_mb: int = 2
+    clamav_host: str | None = None
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 30.0
+    # "auto" (scan when CLAMAV_HOST is set) or "off" (explicitly no scan).
+    upload_scan: str = "auto"
+
+    # Logging ---------------------------------------------------------------------
+    # None -> json in production/staging, console elsewhere.
+    log_format: str | None = None
+    log_level: str = "INFO"
+
+    # Database roles (migrations) --------------------------------------------
+    # Login role the API connects as; migration 0004 revokes UPDATE/DELETE on
+    # the audit table from it. Leave unset when the app connects as the owner.
+    db_app_role: str | None = None
+
+    # Stub mode ---------------------------------------------------------------
+    # None -> allowed everywhere except production. In production it must be
+    # false (or unset) and the startup guard refuses to boot otherwise.
+    allow_stub: bool | None = None
 
     # Governance ------------------------------------------------------------
     # How the consent gate on clinically sensitive reads behaves:
@@ -58,6 +133,55 @@ class Settings(BaseSettings):
     llm_model_reasoning: str | None = None
     embedding_model: str | None = None
     embedding_dim: int = 1536
+
+    @property
+    def environment_name(self) -> str:
+        return (self.environment or "local").strip().lower()
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment_name == "production"
+
+    @property
+    def is_hardened_env(self) -> bool:
+        """Production-like environments (secure cookies, JSON logs)."""
+        return self.environment_name in ("production", "staging")
+
+    @property
+    def stub_allowed(self) -> bool:
+        """Whether the deterministic offline stubs may ever be used."""
+        if self.allow_stub is None:
+            return not self.is_production
+        return bool(self.allow_stub)
+
+    @property
+    def cookies_secure(self) -> bool:
+        if self.cookie_secure is None:
+            return self.is_hardened_env
+        return bool(self.cookie_secure)
+
+    @property
+    def log_format_name(self) -> str:
+        fmt = (self.log_format or "").strip().lower()
+        if fmt in ("json", "console"):
+            return fmt
+        return "json" if self.is_hardened_env else "console"
+
+    @property
+    def mfa_required_role_set(self) -> frozenset[str]:
+        return frozenset(
+            r.strip().lower() for r in self.mfa_required_roles.split(",") if r.strip()
+        )
+
+    @property
+    def upload_scan_mode(self) -> str:
+        """``clamav`` when a scanner is configured, ``off`` when explicitly
+        disabled, ``unconfigured`` otherwise (refused in production)."""
+        if (self.upload_scan or "").strip().lower() == "off":
+            return "off"
+        if self.clamav_host:
+            return "clamav"
+        return "unconfigured"
 
     @property
     def consent_mode(self) -> str:
@@ -92,15 +216,90 @@ class Settings(BaseSettings):
     def llm_stub_mode(self) -> bool:
         """True when the deterministic offline stubs should be used.
 
-        Stub mode is the default: it is active when no provider is configured,
-        the provider is explicitly ``stub``, or the provider's API key is not
-        present in the environment. This keeps the whole pipeline runnable
-        offline with no external credentials.
+        Stub mode is active when no provider is configured, the provider is
+        explicitly ``stub``, or the provider's API key is not present in the
+        environment, **and** stubs are allowed (``ALLOW_STUB``; never in
+        production). When stubs are not allowed this is always False: a
+        missing key then makes provider calls fail loudly instead of quietly
+        writing synthetic clinical data into real records.
         """
+        if not self.stub_allowed:
+            return False
+        return self.stub_would_activate
+
+    @property
+    def stub_would_activate(self) -> bool:
+        """True when the LLM configuration is incomplete (stub-shaped)."""
         provider = (self.llm_provider or "").strip().lower()
         if provider in ("", "stub"):
             return True
         return self.provider_api_key() is None
+
+
+class ProductionConfigError(RuntimeError):
+    """Raised at startup when production settings are unsafe."""
+
+
+def production_config_problems(cfg: "Settings") -> list[str]:
+    """Every reason ``cfg`` is unsafe to run as ENVIRONMENT=production.
+
+    Values are never echoed back (they may be secrets); only the variable name
+    and what is wrong with it.
+    """
+    problems: list[str] = []
+    secret = cfg.jwt_secret or ""
+    if secret == DEFAULT_JWT_SECRET or len(secret.encode("utf-8")) < 32:
+        problems.append("JWT_SECRET is the repository default or shorter than 32 bytes")
+    for kid_secret in filter(None, (cfg.jwt_previous_keys or "").split(",")):
+        _, _, old = kid_secret.partition(":")
+        if old == DEFAULT_JWT_SECRET or len(old.encode("utf-8")) < 32:
+            problems.append("JWT_PREVIOUS_KEYS contains a default or short key")
+            break
+    if cfg.jwt_algorithm.upper() not in ("HS256", "HS384", "HS512"):
+        problems.append("JWT_ALGORITHM must be an HMAC algorithm (HS256/HS384/HS512)")
+    if cfg.s3_access_key in DEFAULT_S3_KEYS or cfg.s3_secret_key in DEFAULT_S3_KEYS:
+        problems.append("S3_ACCESS_KEY / S3_SECRET_KEY are local defaults")
+    if cfg.allow_stub:
+        problems.append("ALLOW_STUB=true is not permitted in production")
+    if cfg.stub_would_activate:
+        problems.append(
+            "LLM_PROVIDER / <PROVIDER>_API_KEY are not configured, so stub mode "
+            "would fabricate clinical data"
+        )
+    if (cfg.consent_enforcement or "").strip().lower() != "enforce":
+        problems.append("CONSENT_ENFORCEMENT must be 'enforce'")
+    if any(o == "*" for o in cfg.cors_origins_list):
+        problems.append("CORS_ORIGINS must not contain '*'")
+    if cfg.upload_scan_mode == "unconfigured":
+        problems.append("CLAMAV_HOST is not set; set it or UPLOAD_SCAN=off explicitly")
+    if not cfg.mfa_encryption_key:
+        problems.append("MFA_ENCRYPTION_KEY is not set")
+    if cfg.cookie_secure is False:
+        problems.append("COOKIE_SECURE=false is not permitted in production")
+    if (cfg.rate_limit_backend or "").strip().lower() not in ("db", "memory"):
+        problems.append("RATE_LIMIT_BACKEND must be 'db' or 'memory'")
+    return problems
+
+
+def assert_safe_for_environment(cfg: "Settings | None" = None) -> None:
+    """Refuse to run when ENVIRONMENT=production and the config is unsafe.
+
+    Called from the API lifespan (and available to workers and the CLI).
+    Raises :class:`ProductionConfigError` listing every problem at once.
+    """
+    cfg = cfg or settings
+    if cfg.environment_name not in ENVIRONMENTS:
+        raise ProductionConfigError(
+            f"ENVIRONMENT must be one of {', '.join(ENVIRONMENTS)}"
+        )
+    if not cfg.is_production:
+        return
+    problems = production_config_problems(cfg)
+    if problems:
+        raise ProductionConfigError(
+            "Refusing to start with ENVIRONMENT=production:\n  - "
+            + "\n  - ".join(problems)
+        )
 
 
 @lru_cache
@@ -110,3 +309,17 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def refuse_demo_seeding(cfg: "Settings | None" = None) -> None:
+    """Abort demo/synthetic seeding when ENVIRONMENT=production.
+
+    Demo users have published passwords and the cohort is fabricated clinical
+    data; neither may ever exist in a production database.
+    """
+    cfg = cfg or settings
+    if cfg.is_production:
+        raise SystemExit(
+            "Refusing to seed demo data with ENVIRONMENT=production. "
+            "Create real accounts with: python -m app.cli create-admin"
+        )

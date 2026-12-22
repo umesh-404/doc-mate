@@ -97,6 +97,10 @@ def _try_faster_whisper(audio: bytes, lang: str | None) -> dict | None:
                 pass
 
 
+class StubNotAllowedError(RuntimeError):
+    """No real speech-to-text is available and stubs are disallowed (ALLOW_STUB)."""
+
+
 def transcribe(audio: bytes, filename: str | None = None, lang: str | None = None) -> dict:
     """Transcribe spoken intake audio.
 
@@ -107,6 +111,12 @@ def transcribe(audio: bytes, filename: str | None = None, lang: str | None = Non
     result = _try_faster_whisper(audio, lang)
     if result is not None:
         return result
+
+    from app.core.config import settings
+
+    if not settings.stub_allowed:
+        # Never hand canned intake text back as if it were the patient's words.
+        raise StubNotAllowedError("speech-to-text unavailable and stubs are disallowed")
 
     return {
         "text": _canned_for(audio, filename),

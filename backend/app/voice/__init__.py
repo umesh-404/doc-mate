@@ -10,6 +10,6 @@ Public surface:
 
 from __future__ import annotations
 
-from app.voice.transcribe import transcribe
+from app.voice.transcribe import StubNotAllowedError, transcribe
 
-__all__ = ["transcribe"]
+__all__ = ["transcribe", "StubNotAllowedError"]
