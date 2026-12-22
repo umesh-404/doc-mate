@@ -42,7 +42,7 @@ export function VisitStatusTag({ status }: { status: VisitStatus }) {
 /** Large, monospaced token label; the number staff call out. */
 export function TokenLabel({ label, size = "md" }: { label: string; size?: "md" | "xl" }) {
   return (
-    <span className={size === "xl" ? "font-mono text-[2.75rem] leading-none font-semibold tabular text-ink" : "font-mono text-data font-semibold tabular"}>
+    <span data-testid="token-label" className={size === "xl" ? "font-mono text-[2.75rem] leading-none font-semibold tabular text-ink" : "font-mono text-data font-semibold tabular"}>
       {label}
     </span>
   );
