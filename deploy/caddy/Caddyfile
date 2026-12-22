@@ -77,7 +77,12 @@
 		format filter {
 			# Query strings can carry identifiers (search terms, patient ids):
 			# drop everything from the first '?' before the line is written.
-			request>uri regexp "\?.*$" ""
+			# Waiting-room display tokens are credentials carried in the path
+			# (/display/<token> and /api/display/<token>): mask them too.
+			request>uri multi_regexp {
+				regexp "\?.*$" ""
+				regexp "/display/[^/]+" "/display/REDACTED"
+			}
 			request>headers>Cookie delete
 			request>headers>Authorization delete
 			request>headers>X-Csrf-Token delete
@@ -160,11 +165,14 @@
 			request_body {
 				max_size 1MB
 			}
-			# Default CSP for the Next.js app. Next's inline bootstrap scripts
+			# Default CSP for the Next.js app. `object-src blob:` lets the
+			# source viewer show a fetched PDF (components/clinical/DocumentFile
+			# embeds a same-origin blob: URL in <object>); only same-origin
+			# script can mint blob: URLs. Next's inline bootstrap scripts
 			# need 'unsafe-inline' unless the app sets a per-request nonce. When
 			# the frontend sends its own nonce-based Content-Security-Policy,
 			# this default is skipped (the `?` prefix only sets a missing header).
-			header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+			header ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 			reverse_proxy {
 				dynamic a {
 					name web

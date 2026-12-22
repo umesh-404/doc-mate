@@ -14,6 +14,7 @@
 #   data    api, worker, migrate, postgres, clamav, exporter  (internal)
 #   obs     collector, openobserve, glitchtip, exporters      (internal)
 #   sec     caddy <-> crowdsec                                (internal)
+#   edge-metrics  caddy <-> otel-collector (metrics scrape)   (internal)
 #   egress  outbound internet for services that need it; inter-container
 #           traffic is disabled on this bridge (enable_icc=false)
 # Postgres, object storage credentials and admin UIs have no public ports.
@@ -89,7 +90,9 @@ services:
       edge:
         ipv4_address: ${CADDY_IP:-172.30.0.10}
       sec: {}
-      obs: {}
+      # Only the collector, to scrape :2020. Not obs: the internet-facing
+      # proxy must not reach Valkey, GlitchTip's database or cAdvisor.
+      edge-metrics: {}
     depends_on:
       crowdsec:
         condition: service_healthy
@@ -417,6 +420,7 @@ services:
     networks:
       - obs
       - data                    # sql_query receiver reads queue metadata
+      - edge-metrics            # scrapes caddy:2020
     depends_on:
       - openobserve
     deploy:
@@ -621,6 +625,11 @@ networks:
     ipam:
       config:
         - subnet: 172.30.3.0/24
+  edge-metrics:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.5.0/24
   egress:
     driver_opts:
       com.docker.network.bridge.enable_icc: "false"
