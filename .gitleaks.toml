@@ -1,0 +1,9 @@
+# gitleaks configuration (CI: .github/workflows/ci.yml, "Secret scan").
+# Default rules plus narrow, reviewed exceptions.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Formulary data: drug-name lookup keys (e.g. \"key\": \"6-mercaptopurine\") are not secrets"
+targetRules = ["generic-api-key"]
+paths = ['''^backend/app/formulary/data/[^/]+\.json$''']
