@@ -39,6 +39,10 @@ SAFE = dict(
 
 
 def _settings(monkeypatch, **overrides) -> Settings:
+    # Start from a clean environment: CI sets e.g. UPLOAD_SCAN=off for the
+    # whole job, which would hide the guard's checks from these tests.
+    for name in ("UPLOAD_SCAN", "CLAMAV_HOST", "CLAMAV_PORT"):
+        monkeypatch.delenv(name, raising=False)
     values = {**SAFE, **overrides}
     return Settings(_env_file=None, **values)
 
@@ -96,6 +100,8 @@ def test_upload_scan_off_is_an_explicit_opt_out(monkeypatch):
 
 
 def test_all_problems_are_reported_at_once(monkeypatch):
+    for name in ("UPLOAD_SCAN", "CLAMAV_HOST", "CLAMAV_PORT"):
+        monkeypatch.delenv(name, raising=False)
     cfg = Settings(_env_file=None, environment="production")
     problems = production_config_problems(cfg)
     assert len(problems) >= 6

@@ -20,9 +20,6 @@ litellm>=1.114,<2.0
 google-auth>=2.40,<3.0
 # Langfuse SDK for LiteLLM's "langfuse" callback (it requires >=4.7,<5).
 langfuse>=4.7,<5.0
-# Lightweight parsing for real-mode extraction (optional at runtime).
-pypdf>=4.2,<6.0
-pillow>=10.3,<12.0
 # Renders PDF pages to images for multimodal extraction of scans/handwriting.
 pymupdf>=1.24,<2.0
 # Optional (real mode only; stub voice needs nothing): on-device speech-to-text
@@ -30,7 +27,7 @@ pymupdf>=1.24,<2.0
 # faster-whisper>=1.0,<2.0
 
 # Test runner, and transport-level HTTP mocking of providers.
-pytest>=8.2,<9.0
+pytest>=9.0.3,<10.0
 respx>=0.23,<0.24
 
 # --- Security hardening (backend-security) ---------------------------------
